@@ -1,7 +1,5 @@
-easyocr==1.7.2
 fastapi==0.162.1
 google-genai==2.25.0
-opencv-python-headless==5.0.0.93
 psycopg2-binary==2.9.11
 pydantic==2.12.5
 python-dotenv==1.2.4

@@ -107,11 +107,12 @@
     <form id="assetForm" class="fields">
       <label>Branch<select name="branch_id" required></select></label>
       <label>Asset type<select name="asset_type_id" required></select></label>
-      <label>Asset name<input name="asset_name" required></label>
+      <label>Device name<input name="asset_name" required></label>
       <label>Current user<input name="user" required></label>
-      <label>Device name<input type="file" id="phonePics" accept="image/*" multiple></label>
+      <label>Device name / IMEI 1 image<input type="file" id="devicePics" accept="image/*" multiple></label>
       <label>E-warranty card (optional)<input type="file" id="warrPic" accept="image/*"></label>
-      <div style="grid-column:1/-1"><button type="button" id="readImages">Read details from images</button> <span id="readNote" class="help"></span></div>
+      <div style="grid-column:1/-1"><button type="button" id="readDeviceDetails">Read device name and IMEI 1</button> <span id="deviceReadNote" class="help"></span></div>
+      <div style="grid-column:1/-1"><button type="button" id="readWarranty">Read warranty expiry from image</button> <span id="warrantyReadNote" class="help"></span></div>
       <label>IMEI 1 / Serial number<input name="imei1" maxlength="15" required></label>
       <label>IMEI 2 (optional)<input name="imei2" maxlength="15"></label>
       <label>Warranty expiry date<input id="expiry" type="date"></label>

@@ -12,6 +12,9 @@
   --primary: #175341;
   --primary-hover: #123f32;
   --primary-ink: #fff;
+  --grade-a: #51d18a;
+  --grade-b: #79b8ff;
+  --grade-c: #ffd166;
   --on-bg: #232b2e;
   --glow: #17483f;
   --danger: #ff8a80;
@@ -31,6 +34,9 @@
   --line: #dde3e8;
   --rule: #e9edf1;
   --accent: #175341;
+  --grade-a: #1e8a55;
+  --grade-b: #2f73cc;
+  --grade-c: #8a5700;
   --on-bg: #e2efea;
   --glow: #b1dfd0;
   --danger: #b3261e;
@@ -118,8 +124,11 @@ table { width: 100%; border-collapse: collapse; white-space: nowrap; font-varian
 th, td { padding: 10px 12px; border-bottom: 1px solid var(--rule); text-align: left; }
 th { position: sticky; z-index: 1; top: 0; color: var(--mute); background: var(--field); font-size: 10px; }
 tbody tr:hover { background: var(--field); }
-.grade { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 2px solid currentColor; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--card), inset 0 0 0 3px currentColor; font: 700 12px Lora, Georgia, serif; transform: rotate(-8deg); }
-.grade-a { color: #1e8a55; } .grade-b { color: #2f73cc; } .grade-c { color: #b06d00; } .grade-d { color: var(--danger); }
+.grade { font-weight: 700; }
+.grade-a { color: var(--grade-a); }
+.grade-b { color: var(--grade-b); }
+.grade-c { color: var(--grade-c); }
+.grade-d { color: var(--danger); }
 .empty { padding: 24px; color: var(--mute); text-align: center; }
 .help { margin: 0; color: var(--mute); font-size: 10px; }
 .catalog-list { display: grid; gap: 8px; margin: 12px 0 18px; padding: 0; list-style: none; }
