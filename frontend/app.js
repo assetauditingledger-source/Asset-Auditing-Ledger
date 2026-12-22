@@ -276,7 +276,10 @@
         asset.user,
         asset.imei1,
         asset.imei2,
+        asset.sim_holder,
+        asset.sim_number,
         asset.purchase_date,
+        asset.warranty_expiry,
         formatCapacity(asset.ram),
         formatCapacity(asset.rom),
         asset.current_status,
@@ -397,6 +400,7 @@
   const gbOf = text => { const m = String(text || "").match(/([\d.]+)\s*(tb|gb|mb)?/i); if (!m) return 0; const n = parseFloat(m[1]), u = (m[2] || "gb").toLowerCase(); return u === "tb" ? n * 1024 : u === "mb" ? n / 1024 : n; };
   const luhnOk = n => /^\d{15}$/.test(n) && [...n].reduce((t, c, i) => { let d = +c * (i % 2 ? 2 : 1); return t + (d > 9 ? d - 9 : d); }, 0) % 10 === 0;
   const isPhoneType = name => /MOBILE|PHONE|TABLET/i.test(name || "");
+  const isLaptopType = name => String(name || "").trim().toUpperCase() === "LAPTOP";
   function computeGrade(form) {
     const f = new FormData(form), typeSelect = form.elements.asset_type_id;
     if (!typeSelect.value) return "";
@@ -411,12 +415,17 @@
     return ram >= 4 && rom >= 128 ? "C" : "D";
   }
   function refreshAssetForm() {
-    const form = $("#assetForm"), status = form.elements.current_status.value, g = computeGrade(form);
+    const form = $("#assetForm"), typeName = form.elements.asset_type_id.selectedOptions[0]?.textContent || "";
+    const laptop = isLaptopType(typeName), status = form.elements.current_status.value, g = computeGrade(form);
+    $$(".non-laptop", form).forEach(field => field.classList.toggle("hidden", laptop));
+    for (const name of ["imei1", "purchase_date", "ram", "rom", "current_status"]) {
+      form.elements[name].required = !laptop;
+    }
     $$(".dmg", form).forEach(l => l.classList.toggle("hidden", status === "WORKING"));
     form.elements.quality.value = g;
-    $("#gradeNow").textContent = !form.elements.asset_type_id.value
-      ? "Select a phone or tablet type"
-      : g === "NA" ? "No grade" : g || "Fill purchase date, RAM and ROM";
+    $("#captureInstructions").firstChild.textContent = laptop
+      ? "Use the camera button to fill the device name from an image. "
+      : "Use the camera buttons to fill the device name and IMEI. If the IMEI is on a different screen or label, capture that too. ";
   }
   async function extractImageText(file, text) {
     const response = await request(`/image/extract?text=${encodeURIComponent(text)}`, {
@@ -427,61 +436,62 @@
     return String(response.result || "");
   }
 
-  async function readDeviceDetails() {
-    const form = $("#assetForm"), note = $("#deviceReadNote");
-    const images = [...$("#devicePics").files];
-    if (!images.length) { note.textContent = "Choose a device image."; return; }
-    note.textContent = "Reading device images…";
-    const pick = (text, pattern) => {
-      const match = text.match(pattern);
-      return match ? match[1].trim() : "";
-    };
+  async function readCapturedField(input, target, prompt, parse, label) {
+    const file = $(input).files[0], note = $("#captureStatus");
+    if (!file) return;
+    if (target.value.trim()) {
+      note.textContent = `${label} is already entered; the value was left unchanged.`;
+      return;
+    }
+    note.textContent = `Reading ${label.toLowerCase()}…`;
     try {
-      for (const image of images) {
-        const text = await extractImageText(
-          image,
-          "Identify the device model/name and IMEI 1. Reply on exactly two lines as 'device_name: value' and 'imei1: value'. If a value is absent, leave it blank. Do not guess."
-        );
-        if (!form.elements.asset_name.value) {
-          form.elements.asset_name.value = pick(text, /^device_name:\s*(.+)$/im);
-        }
-        if (!form.elements.imei1.value) {
-          form.elements.imei1.value = pick(text, /^imei1:\s*(\d{15})$/im);
-        }
+      const result = await extractImageText(file, prompt);
+      const value = parse(result);
+      if (!value) {
+        note.textContent = `${label} was not found. Enter it manually or try another image.`;
+        return;
       }
-      note.textContent = form.elements.asset_name.value && form.elements.imei1.value
-        ? "Device name and IMEI 1 read. Check both before saving."
-        : "Some details were not found. Check the image or enter them manually.";
+      target.value = value;
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+      note.textContent = `${label} read. Check it before saving.`;
     } catch (error) {
       note.textContent = error.message;
     }
-    refreshAssetForm();
   }
 
-  async function readWarrantyExpiry() {
-    const note = $("#warrantyReadNote");
-    const warr = $("#warrPic").files[0];
-    if (!warr) { note.textContent = "Choose an e-warranty card image."; return; }
-    note.textContent = "Reading warranty image…";
-    try {
-      const text = await extractImageText(
-        warr,
-        "Warranty expiry date in YYYY-MM-DD format. Reply 'expiry: YYYY-MM-DD'."
-      );
-      const match = text.match(/(\d{4}-\d{2}-\d{2})/);
-      const d = match ? match[1] : "";
-      if (d) { $("#expiry").value = d; setPurchaseFromExpiry(); }
-      note.textContent = d
-        ? "Warranty expiry read. Check the date before saving."
-        : "No warranty expiry date found in the image.";
-    } catch (error) { note.textContent = error.message; }
-    refreshAssetForm();
-  }
-  function setPurchaseFromExpiry() {
-    const v = $("#expiry").value; if (!v) return;
-    const [y, m, d] = v.split("-");
-    $("#assetForm").elements.purchase_date.value = `${y - 1}-${m}-${m === "02" && d === "29" ? "28" : d}`;
-  }
+  const parseDeviceName = text => {
+    const value = text.trim().replace(/^device name:\s*/i, "");
+    return /^(not found|unknown|n\/a)$/i.test(value) ? "" : value;
+  };
+  const parseImei = text => {
+    const match = text.match(/\b\d(?:[\s-]*\d){14}\b/);
+    return match ? match[0].replace(/\D/g, "") : "";
+  };
+  const parseWarrantyDate = text => {
+    const match = text.match(/\b\d{4}-\d{2}-\d{2}\b/);
+    return match ? match[0] : "";
+  };
+  const readDeviceName = () => readCapturedField(
+    "#deviceNameImage",
+    $("#assetForm").elements.asset_name,
+    "Read the device model or product name shown in the image. Return only the name; do not guess.",
+    parseDeviceName,
+    "device name"
+  );
+  const readImei1 = () => readCapturedField(
+    "#imei1Image",
+    $("#assetForm").elements.imei1,
+    "Read IMEI 1 from the image. Return only the 15 digits; do not guess.",
+    parseImei,
+    "IMEI 1"
+  );
+  const readWarrantyExpiry = () => readCapturedField(
+    "#warrantyImage",
+    $("#assetForm").elements.warranty_expiry,
+    "Read the warranty expiry date from the image and return it as YYYY-MM-DD. Do not guess.",
+    parseWarrantyDate,
+    "warranty expiry"
+  );
 
   async function submitAsset(event) {
     event.preventDefault();
@@ -489,18 +499,59 @@
     const data = Object.fromEntries(new FormData(form));
     data.branch_id = Number(data.branch_id);
     data.asset_type_id = Number(data.asset_type_id);
-    data.imei2 = data.imei2 || null;
-    data.DateOfDamage = data.DateOfDamage || null;
-    data.what_damaged = data.what_damaged || null;
+    const typeName = form.elements.asset_type_id.selectedOptions[0]?.textContent || "";
+    const laptop = isLaptopType(typeName);
     if (!data.asset_name || !data.asset_name.trim()) {
       notify("Enter the device name before saving.", true);
       return;
     }
-    const typeName = form.elements.asset_type_id.selectedOptions[0]?.textContent || "";
-    if (/MOBILE|PHONE/i.test(typeName) && (!luhnOk(data.imei1) || (data.imei2 && !luhnOk(data.imei2)))) { notify("IMEI is not valid. It must be 15 digits exactly as shown on the phone.", true); return; }
-    if (["DAMAGED_USABLE", "DAMAGED"].includes(data.current_status) && (!data.DateOfDamage || !data.what_damaged)) { notify("Fill in the damaged part and the damaged since date.", true); return; }
-    if (assets.some(a => [a.imei1, a.imei2].some(n => n && (n === data.imei1 || n === data.imei2)))) { notify("This IMEI or serial number is already in the ledger.", true); return; }
-    data.quality = computeGrade(form);
+    if (laptop) {
+      Object.assign(data, {
+        imei1: null,
+        imei2: null,
+        sim_holder: "NO SIM",
+        sim_number: null,
+        purchase_date: null,
+        warranty_expiry: null,
+        ram: null,
+        rom: null,
+        quality: "NA",
+        current_status: "WORKING",
+        DateOfDamage: null,
+        what_damaged: null
+      });
+    } else {
+      data.imei2 = data.imei2 || null;
+      data.sim_number = data.sim_number.trim() || null;
+      data.warranty_expiry = data.warranty_expiry || null;
+      data.DateOfDamage = data.DateOfDamage || null;
+      data.what_damaged = data.what_damaged || null;
+      if (data.sim_holder === "NO SIM") {
+        data.sim_number = null;
+      } else if (!data.sim_number) {
+        notify("Enter the SIM number for the selected SIM holder.", true);
+        return;
+      }
+      if (/MOBILE|PHONE/i.test(typeName) && (!luhnOk(data.imei1) || (data.imei2 && !luhnOk(data.imei2)))) { notify("IMEI is not valid. It must be 15 digits exactly as shown on the phone.", true); return; }
+      if (["DAMAGED_USABLE", "DAMAGED"].includes(data.current_status) && (!data.DateOfDamage || !data.what_damaged)) { notify("Fill in the damaged part and the damaged since date.", true); return; }
+    }
+    const submittedImeis = [data.imei1, data.imei2]
+      .map(value => String(value || "").trim().toUpperCase())
+      .filter(Boolean);
+    if (new Set(submittedImeis).size !== submittedImeis.length) {
+      notify("IMEI 1 and IMEI 2 must be different.", true);
+      return;
+    }
+    const existingImeis = new Set(
+      assets.flatMap(asset => [asset.imei1, asset.imei2])
+        .map(value => String(value || "").trim().toUpperCase())
+        .filter(Boolean)
+    );
+    if (submittedImeis.some(imei => existingImeis.has(imei))) {
+      notify("This IMEI or serial number is already in the ledger.", true);
+      return;
+    }
+    if (!laptop) data.quality = computeGrade(form);
     if (!data.quality) { notify("Fill in purchase date, RAM and ROM first.", true); return; }
     if (data.current_status === "WORKING") { data.DateOfDamage = null; data.what_damaged = null; }
     if (!data.current_status) delete data.current_status;
@@ -606,9 +657,12 @@
   $("#openAssetForm").addEventListener("click", () => { refreshAssetForm(); $("#assetDialog").showModal(); });
   $("#assetForm").addEventListener("input", refreshAssetForm);
   $("#assetForm").addEventListener("change", refreshAssetForm);
-  $("#expiry").addEventListener("change", () => { setPurchaseFromExpiry(); refreshAssetForm(); });
-  $("#readDeviceDetails").addEventListener("click", readDeviceDetails);
-  $("#readWarranty").addEventListener("click", readWarrantyExpiry);
+  $("#captureDeviceName").addEventListener("click", () => $("#deviceNameImage").click());
+  $("#captureImei1").addEventListener("click", () => $("#imei1Image").click());
+  $("#captureWarranty").addEventListener("click", () => $("#warrantyImage").click());
+  $("#deviceNameImage").addEventListener("change", readDeviceName);
+  $("#imei1Image").addEventListener("change", readImei1);
+  $("#warrantyImage").addEventListener("change", readWarrantyExpiry);
   $("#openSettingsForBranch").addEventListener("click", () => selectView("settings"));
   $$("[data-close]").forEach(button => button.addEventListener("click", () => $(`#${button.dataset.close}`).close()));
 

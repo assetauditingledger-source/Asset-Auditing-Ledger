@@ -7,12 +7,15 @@ class Asset_entry(BaseModel):
     asset_type_id : int
     asset_name : str
     user : str
-    imei1 : str = Field(max_length=15)
+    imei1 : Optional[str] = Field(default=None, max_length=15)
     imei2 : Optional[str] = Field(default=None, max_length=15)
-    purchase_date : date
-    ram : str
-    rom : str
-    quality : str
+    sim_holder : str = Field(default="NO SIM", pattern="^(NO SIM|PERSONAL|COMPANY)$")
+    sim_number : Optional[str] = Field(default=None, max_length=50)
+    purchase_date : Optional[date] = None
+    warranty_expiry : Optional[date] = None
+    ram : Optional[str] = None
+    rom : Optional[str] = None
+    quality : str = "NA"
     current_status : str = "WORKING"
     DateOfDamage : Optional[date] = None
     what_damaged : Optional[str] = None

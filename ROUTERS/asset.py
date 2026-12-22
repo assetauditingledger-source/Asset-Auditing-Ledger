@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from DATABASE.Data_Base_confiq import get_db
@@ -127,28 +127,95 @@ def add_asset(
     if branch_exists is None:
         raise HTTPException(status_code=404, detail="Branch not found")
 
-    asset_type_exists = (
-        db.query(asset_type.id)
+    asset_type_record = (
+        db.query(asset_type)
         .filter(asset_type.id == data.asset_type_id)
         .first()
     )
-    if asset_type_exists is None:
+    if asset_type_record is None:
         raise HTTPException(status_code=404, detail="Asset type not found")
+
+    is_laptop = asset_type_record.type_name.strip().casefold() == "laptop"
+    if is_laptop:
+        imei1 = None
+        imei2 = None
+        sim_holder = "NO SIM"
+        sim_number = None
+        purchase_date = None
+        warranty_expiry = None
+        ram = None
+        rom = None
+        quality = "NA"
+        current_status = "WORKING"
+        date_of_damage = None
+        what_damaged = None
+    else:
+        if not all((data.imei1, data.purchase_date, data.ram, data.rom)):
+            raise HTTPException(
+                status_code=422,
+                detail="IMEI 1, purchase date, RAM, and ROM are required for this asset type",
+            )
+        imei1 = data.imei1
+        imei2 = data.imei2
+        sim_holder = data.sim_holder
+        sim_number = data.sim_number.strip() if data.sim_number else ""
+        if sim_holder != "NO SIM" and not sim_number:
+            raise HTTPException(
+                status_code=422,
+                detail="SIM number is required for the selected SIM holder",
+            )
+        sim_number = sim_number or None
+        purchase_date = data.purchase_date
+        warranty_expiry = data.warranty_expiry
+        ram = data.ram
+        rom = data.rom
+        quality = data.quality
+        current_status = data.current_status
+        date_of_damage = data.DateOfDamage
+        what_damaged = data.what_damaged
+
+    imei_values = [
+        value.strip().casefold()
+        for value in (imei1, imei2)
+        if value and value.strip()
+    ]
+    if len(set(imei_values)) != len(imei_values):
+        raise HTTPException(status_code=409, detail="IMEI 1 and IMEI 2 must be different")
+
+    if imei_values:
+        duplicate_imei = (
+            db.query(asset.id)
+            .filter(
+                or_(
+                    func.lower(func.trim(asset.imei1)).in_(imei_values),
+                    func.lower(func.trim(asset.imei2)).in_(imei_values),
+                )
+            )
+            .first()
+        )
+        if duplicate_imei is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="This IMEI or serial number is already in the ledger",
+            )
 
     new_asset = asset(
         branch_id=data.branch_id,
         asset_type_id=data.asset_type_id,
         asset_name=data.asset_name,
         user=data.user,
-        imei1=data.imei1,
-        imei2=data.imei2,
-        purchase_date=data.purchase_date,
-        ram=data.ram,
-        rom=data.rom,
-        quality=data.quality,
-        current_status=data.current_status,
-        Date_of_damage=data.DateOfDamage,
-        what_damaged=data.what_damaged,
+        imei1=imei1,
+        imei2=imei2,
+        sim_holder=sim_holder,
+        sim_number=sim_number,
+        purchase_date=purchase_date,
+        warranty_expiry=warranty_expiry,
+        ram=ram,
+        rom=rom,
+        quality=quality,
+        current_status=current_status,
+        Date_of_damage=date_of_damage,
+        what_damaged=what_damaged,
     )
     db.add(new_asset)
     db.flush()
@@ -291,7 +358,10 @@ def get_asset_list(
             "user": asset_record.user,
             "imei1": asset_record.imei1,
             "imei2": asset_record.imei2,
+            "sim_holder": asset_record.sim_holder,
+            "sim_number": asset_record.sim_number,
             "purchase_date": asset_record.purchase_date,
+            "warranty_expiry": asset_record.warranty_expiry,
             "ram": asset_record.ram,
             "rom": asset_record.rom,
             "quality": asset_record.quality,

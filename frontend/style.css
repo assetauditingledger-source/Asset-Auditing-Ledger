@@ -111,8 +111,16 @@ h2 { margin: 0; font: 700 22px/1.2 Lora, Georgia, serif; }
 .muted { color: var(--mute); }
 .box { margin-bottom: 14px; padding: 20px; border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 14px; align-items: end; }
+#assetDialog { width: min(940px, calc(100% - 24px)); }
+#assetForm.fields { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 label { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: var(--mute); font-size: 10px; font-weight: 700; }
 label button { align-self: flex-start; }
+.capture-control { display: flex; gap: 6px; align-items: stretch; }
+.capture-control input { flex: 1; }
+.capture-button { display: grid; width: 48px; min-width: 48px; place-items: center; padding: 8px; color: var(--primary); background: transparent; border-color: var(--primary); }
+.capture-button:hover { color: var(--primary-hover); border-color: var(--primary-hover); }
+.capture-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.capture-instructions { grid-column: 1 / -1; margin: -4px 0 0; color: var(--ink); }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .row > input { flex: 1 1 240px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 14px; }
@@ -138,7 +146,8 @@ dialog { width: min(660px, calc(100% - 24px)); max-height: 90vh; overflow: auto;
 dialog::backdrop { background: rgba(6, 24, 18, .68); }
 .dialog-head { display: flex; justify-content: space-between; gap: 14px; align-items: center; margin-bottom: 16px; }
 .dialog-head h2 { font-size: 20px; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.dialog-actions { grid-column: 1 / -1; margin-top: 4px; }
+#assetDialog .dialog-actions .primary { width: 100%; min-height: 48px; }
 #loginView { width: min(440px, calc(100% - 28px)); margin: min(14vh, 120px) auto; }
 #loginView .brand { margin: -4px 0 16px; padding-left: 0; }
 #themeButton { position: fixed; z-index: 5; right: 16px; bottom: 16px; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); }
@@ -153,5 +162,6 @@ dialog::backdrop { background: rgba(6, 24, 18, .68); }
   .view-header { align-items: flex-start; }
   .box { padding: 15px; }
   th, td { padding: 9px 10px; }
+  #assetForm.fields { grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); }
 }
-  .dmg.hidden{display:none}#gradeNow{font-weight:700;font-size:16px;padding:8px 0}
+  .dmg.hidden{display:none}
