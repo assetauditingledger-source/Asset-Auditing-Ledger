@@ -7,6 +7,7 @@
   let assetTypes = [];
   let assets = [];
   let manualAssetCounts = [];
+  let assetColumnFilters = {};
   let currentUser = null;
   let activeView = "assets";
   const loginView = $("#loginView");
@@ -74,6 +75,7 @@
     assets = [];
     branches = [];
     assetTypes = [];
+    assetColumnFilters = {};
     app.classList.remove("branch-user-app");
     drawOptions();
     showLogin();
@@ -150,8 +152,14 @@
     if (countBranchSelect) {
       const selectedCountBranch = countBranchSelect.value;
       fillSelect(countBranchSelect, branches, "Choose branch");
+      if (currentUser && currentUser.is_admin) {
+        const allOption = document.createElement("option");
+        allOption.value = "all";
+        allOption.textContent = "ALL";
+        countBranchSelect.insertBefore(allOption, countBranchSelect.options[1]);
+      }
       const defaultCountBranch = assignedBranchId || selectedCountBranch;
-      if (branches.some(branch => String(branch.id) === defaultCountBranch)) {
+      if (defaultCountBranch === "all" || branches.some(branch => String(branch.id) === defaultCountBranch)) {
         countBranchSelect.value = defaultCountBranch;
       }
       countBranchSelect.disabled = branches.length === 0;
@@ -335,8 +343,11 @@
         const secondName = normalize(second.name);
         return firstName === secondName ? 0 : firstName === "MOBILE" ? -1 : 1;
       });
-    const selectedBranch = branches.find(branch => String(branch.id) === selectedBranchId);
-    if (!branches.length || !countTypes.length || !selectedBranch) {
+    const allBranches = selectedBranchId === "all" && currentUser?.is_admin;
+    const selectedBranch = allBranches
+      ? null
+      : branches.find(branch => String(branch.id) === selectedBranchId);
+    if (!branches.length || !countTypes.length || (!allBranches && !selectedBranch)) {
       table.classList.add("hidden");
       empty.classList.remove("hidden");
       empty.textContent = !branches.length
@@ -356,7 +367,7 @@
       const branchId = branchIds.get(normalize(asset.branch_name));
       const typeId = typeIds.get(normalize(asset.asset_type));
       if (branchId === undefined || typeId === undefined) continue;
-      const key = `${branchId}:${typeId}`;
+      const key = allBranches ? `all:${typeId}` : `${branchId}:${typeId}`;
       savedCounts.set(key, (savedCounts.get(key) || 0) + 1);
     }
     const manualCounts = new Map(
@@ -364,7 +375,9 @@
     );
 
     for (const type of countTypes) {
-      const key = `${selectedBranch.id}:${type.id}`;
+      const key = allBranches
+        ? `all:${type.id}`
+        : `${selectedBranch.id}:${type.id}`;
       const row = document.createElement("tr");
       const typeCell = document.createElement("td");
       typeCell.textContent = type.name;
@@ -376,23 +389,35 @@
       input.min = "0";
       input.max = "2147483647";
       input.step = "1";
-      input.value = manualCounts.has(key) ? String(manualCounts.get(key)) : "";
-      input.placeholder = "Enter count";
-      input.setAttribute("aria-label", `${selectedBranch.name} ${type.name} manual count`);
+      if (allBranches) {
+        const manualTotal = manualAssetCounts
+          .filter(record => record.asset_type_id === type.id)
+          .reduce((total, record) => total + record.count, 0);
+        input.value = String(manualTotal);
+        input.disabled = true;
+        input.setAttribute("aria-label", `ALL branches ${type.name} manual count`);
+      } else {
+        input.value = manualCounts.has(key) ? String(manualCounts.get(key)) : "";
+        input.placeholder = "Enter count";
+        input.setAttribute("aria-label", `${selectedBranch.name} ${type.name} manual count`);
+      }
       manualCell.append(input);
       const actionCell = document.createElement("td");
       const saveButton = document.createElement("button");
       saveButton.type = "button";
       saveButton.className = "primary";
-      saveButton.textContent = "Save";
-      saveButton.addEventListener("click", () => saveManualBranchCount(
-        selectedBranch.id,
-        type.id,
-        selectedBranch.name,
-        type.name,
-        input,
-        saveButton
-      ));
+      saveButton.textContent = allBranches ? "View only" : "Save";
+      saveButton.disabled = allBranches;
+      if (!allBranches) {
+        saveButton.addEventListener("click", () => saveManualBranchCount(
+          selectedBranch.id,
+          type.id,
+          selectedBranch.name,
+          type.name,
+          input,
+          saveButton
+        ));
+      }
       actionCell.append(saveButton);
       row.append(typeCell, savedCell, manualCell, actionCell);
       body.append(row);
@@ -436,7 +461,89 @@
 
   function renderAssets() {
     const query = $("#assetSearch").value.trim().toLowerCase();
-    const rows = assets.filter(asset => Object.values(asset).some(value => String(value ?? "").toLowerCase().includes(query)));
+    const columns = [
+      ["grade", asset => asset.quality],
+      ["branch", asset => asset.branch_name],
+      ["asset", asset => asset.asset_name],
+      ["type", asset => asset.asset_type],
+      ["currentUser", asset => asset.user],
+      ["imei1", asset => asset.imei1],
+      ["imei2", asset => asset.imei2],
+      ["simHolder", asset => asset.sim_holder],
+      ["simNumber", asset => asset.sim_number],
+      ["purchaseDate", asset => asset.purchase_date],
+      ["warrantyExpiry", asset => asset.warranty_expiry],
+      ["ram", asset => formatCapacity(asset.ram)],
+      ["rom", asset => formatCapacity(asset.rom)],
+      ["status", asset => asset.current_status],
+      ["dateOfDamage", asset => asset.date_of_damage],
+      ["damagedPart", asset => asset.what_damaged]
+    ];
+    const head = $("#assetTableHead");
+    const labels = ["Grade", "Branch", "Asset", "Type", "Current user", "IMEI 1", "IMEI 2", "SIM holder", "SIM number", "Purchase date", "Warranty expiry", "RAM", "ROM", "Status", "Date of damage", "Damaged part"];
+    const headerRow = document.createElement("tr");
+    columns.forEach(([key, getter], index) => {
+      const th = document.createElement("th");
+      const title = document.createElement("span");
+      title.textContent = labels[index];
+      const filterWrap = document.createElement("div");
+      filterWrap.className = "table-column-filter";
+      const filterButton = document.createElement("button");
+      filterButton.type = "button";
+      filterButton.className = "table-filter-button";
+      filterButton.textContent = "▼";
+      filterButton.setAttribute("aria-label", `Filter ${labels[index]}`);
+      const menu = document.createElement("div");
+      menu.className = "table-filter-menu hidden";
+
+      const addFilterOption = (text, value) => {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.className = "table-filter-option";
+        option.textContent = text;
+        if (assetColumnFilters[key] === value) option.classList.add("selected");
+        option.addEventListener("click", () => {
+          assetColumnFilters[key] = value;
+          menu.classList.add("hidden");
+          renderAssets();
+        });
+        menu.append(option);
+      };
+      addFilterOption("ALL", "");
+
+      const values = [...new Set(assets.map(getter).map(value => {
+        const text = String(value ?? "").trim();
+        return key === "grade" && (!text || text === "NA") ? "–" : text || "–";
+      }))].sort((a, b) => a.localeCompare(b));
+      for (const value of values) {
+        addFilterOption(value, value);
+      }
+      filterButton.addEventListener("click", event => {
+        event.stopPropagation();
+        $$(".table-filter-menu").forEach(other => {
+          if (other !== menu) other.classList.add("hidden");
+        });
+        menu.classList.toggle("hidden");
+      });
+      menu.addEventListener("click", event => event.stopPropagation());
+      filterWrap.append(filterButton, menu);
+      th.append(title, filterWrap);
+      headerRow.append(th);
+    });
+    head.replaceChildren(headerRow);
+
+    const rows = assets.filter(asset => {
+      if (query && !Object.values(asset).some(value => String(value ?? "").toLowerCase().includes(query))) return false;
+      return columns.every(([key, getter]) => {
+        const selected = assetColumnFilters[key];
+        if (!selected) return true;
+        const text = String(getter(asset) ?? "").trim();
+        const display = key === "grade" && (!text || text === "NA")
+          ? "–"
+          : text || "–";
+        return display === selected;
+      });
+    });
     const tbody = $("#assetRows");
     tbody.replaceChildren();
     for (const asset of rows) {
@@ -1072,6 +1179,9 @@
   $("#navigation").addEventListener("click", event => {
     const button = event.target.closest("button[data-view]");
     if (button) selectView(button.dataset.view);
+  });
+  document.addEventListener("click", () => {
+    $$(".table-filter-menu").forEach(menu => menu.classList.add("hidden"));
   });
   $("#branchAssetCountBranch").addEventListener("change", renderBranchAssetCounts);
   $("#assetForm").addEventListener("submit", submitAsset);

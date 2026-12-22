@@ -25,6 +25,8 @@ records. The Assets tab also displays editable manual branch counts separately
 from saved records. Select a branch in its Mobile/Laptop report to view and edit
 only that branch's manual totals, using `/asset/manual-counts` and
 `/asset/manual-count`.
+Administrators can select **ALL** in the branch report to view combined saved
+and manual totals across every branch. The combined manual total is view-only.
 Administrators assign each new user to a branch in **Users**. Branch users
 open directly to **Assets** and can access only that tab; the API limits their
 asset list and additions to their assigned branch.
@@ -37,6 +39,8 @@ delete a branch login. Deleting a login does not remove its assets. Asset list
 responses omit asset IDs, so the frontend does not offer asset deletion.
 The report and CSV are calculated from assets visible to the signed-in account;
 they are not a counted-versus-entered reconciliation.
+The Assets table provides a dropdown filter for every column, in addition to
+the text search field.
 
 Device, IMEI, and warranty details are captured with the in-app camera and
 analyzed by Gemini 3.5 Flash-Lite; there is no image upload or gallery picker.

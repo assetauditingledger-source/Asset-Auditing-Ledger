@@ -61,7 +61,7 @@
               <div id="branchAssetCountsEmpty" class="empty">Select a branch to view its report.</div>
             </div>
           </div>
-          <div class="table-wrap"><table><thead><tr><th>Grade</th><th>Branch</th><th>Asset</th><th>Type</th><th>Current user</th><th>IMEI 1</th><th>IMEI 2</th><th>SIM holder</th><th>SIM number</th><th>Purchase date</th><th>Warranty expiry</th><th>RAM</th><th>ROM</th><th>Status</th><th>Date of damage</th><th>Damaged part</th></tr></thead><tbody id="assetRows"></tbody></table><div id="assetEmpty" class="empty hidden">No assets to display.</div></div>
+          <div class="table-wrap"><table><thead id="assetTableHead"></thead><tbody id="assetRows"></tbody></table><div id="assetEmpty" class="empty hidden">No assets to display.</div></div>
           <p class="help" style="margin-top:10px">The asset list API does not return asset IDs, so existing records cannot safely be edited or deleted from this screen.</p>
         </section>
         <section data-panel="report" class="hidden">
