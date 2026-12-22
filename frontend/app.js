@@ -89,6 +89,7 @@
       : "Signed in";
     activeView = defaultView;
     app.classList.toggle("branch-user-app", !admin);
+    $("#branchCountDescription").classList.toggle("hidden", !admin);
     $("#sidebar").classList.toggle("hidden", !admin);
     $("#branchUserHeader").classList.toggle("hidden", admin);
     $("#identity").textContent = identity;
