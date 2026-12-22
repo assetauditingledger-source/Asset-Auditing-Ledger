@@ -52,6 +52,13 @@
     }
   }
 
+  function clearAppNotice() {
+    const message = $("#message");
+    message.textContent = "";
+    message.classList.remove("error");
+    message.classList.add("hidden");
+  }
+
   function showLogin() {
     app.classList.add("hidden");
     loginView.classList.remove("hidden");
@@ -97,6 +104,7 @@
     $$("[data-panel]").forEach(panel => {
       panel.classList.toggle("hidden", panel.dataset.panel !== defaultView);
     });
+    clearAppNotice();
     drawOptions();
   }
 
@@ -265,10 +273,6 @@
       renderCatalog($("#typeCatalogList"), assetTypes, "asset types");
       if (migrationError) {
         notify(`Database lists loaded, but saved entries could not all be restored: ${migrationError.message}`, true);
-      } else {
-        notify(imported
-          ? `Restored ${imported} saved catalog entr${imported === 1 ? "y" : "ies"} with database IDs.`
-          : "Branch and asset-type lists loaded.");
       }
       return true;
     } catch (error) {
@@ -471,7 +475,6 @@
   }
 
   async function loadAssets() {
-    notify("Loading assets…");
     try {
       const [result, manualCountResult] = await Promise.all([
         request("/asset/list"),
@@ -483,7 +486,6 @@
       manualAssetCounts = manualCountResult;
       renderAssets();
       renderBranchAssetCounts();
-      notify(`Loaded ${assets.length} asset${assets.length === 1 ? "" : "s"}.`);
       if (activeView === "report") renderReport();
     } catch (error) {
       notify(error.message, true);
@@ -1039,7 +1041,10 @@
       else button.removeAttribute("aria-current");
     });
     $$("[data-panel]").forEach(panel => panel.classList.toggle("hidden", panel.dataset.panel !== view));
-    if (view === "assets") loadAssets();
+    if (view === "assets") {
+      clearAppNotice();
+      loadAssets();
+    }
     if (view === "users") loadUsers();
     if (view === "report") {
       if (assets.length) renderReport();
@@ -1067,7 +1072,6 @@
       await loadCurrentUser();
       form.reset();
       showApp();
-      notify("Signed in successfully.");
       await loadAssets();
       await loadCatalogs();
     } catch (error) {
