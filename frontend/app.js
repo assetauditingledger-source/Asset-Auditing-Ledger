@@ -1,0 +1,622 @@
+(() => {
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const tokenKey = "magnus-ledger-token";
+  const legacySettingsKey = "magnus-ledger-settings";
+  let branches = [];
+  let assetTypes = [];
+  let assets = [];
+  let currentUser = null;
+  let activeView = "counts";
+  const loginView = $("#loginView");
+  const app = $("#app");
+
+  async function request(path, options = {}) {
+    const token = sessionStorage.getItem(tokenKey);
+    const headers = new Headers(options.headers || {});
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (options.body && !(options.body instanceof Blob)) headers.set("Content-Type", "application/json");
+    let response;
+    try {
+      response = await fetch(path, { ...options, headers });
+    } catch (error) {
+      throw new Error("Could not reach the API. Check that the FastAPI server is running.");
+    }
+    const text = await response.text();
+    let result = null;
+    if (text) {
+      try { result = JSON.parse(text); } catch { result = text; }
+    }
+    if (!response.ok) {
+      if (response.status === 401) {
+        sessionStorage.removeItem(tokenKey);
+        showLogin();
+      }
+      const detail = result && typeof result === "object" ? result.detail : result;
+      throw new Error(detail || `Request failed (${response.status})`);
+    }
+    return result;
+  }
+
+  function notify(text, isError = false) {
+    const message = $("#message");
+    message.textContent = text;
+    message.classList.toggle("error", isError);
+    message.classList.remove("hidden");
+    const loginMessage = $("#loginMessage");
+    loginMessage.textContent = text;
+    loginMessage.classList.toggle("error", isError);
+    loginMessage.classList.remove("hidden");
+  }
+
+  function showLogin() {
+    app.classList.add("hidden");
+    loginView.classList.remove("hidden");
+  }
+
+  function showApp() {
+    loginView.classList.add("hidden");
+    app.classList.remove("hidden");
+    const admin = currentUser && currentUser.is_admin;
+    $("#identity").textContent = currentUser
+      ? `${currentUser.username}${currentUser.branch_name ? ` · ${currentUser.branch_name}` : ""}`
+      : "Signed in";
+    for (const id of ["adminReportNav", "adminUsersNav", "adminSettingsNav"]) {
+      $(`#${id}`).classList.toggle("hidden", !admin);
+    }
+    drawOptions();
+  }
+
+  async function loadCurrentUser() {
+    const profile = await request("/user/me");
+    if (
+      !profile ||
+      typeof profile.username !== "string" ||
+      typeof profile.is_admin !== "boolean" ||
+      !(profile.branch_id === null || (Number.isSafeInteger(profile.branch_id) && profile.branch_id > 0))
+    ) {
+      throw new Error("The current-user response was invalid.");
+    }
+    currentUser = profile;
+  }
+
+  function fillSelect(select, items, placeholder) {
+    select.replaceChildren();
+    const first = document.createElement("option");
+    first.value = "";
+    first.textContent = placeholder;
+    first.hidden = true;
+    select.append(first);
+    for (const item of items) {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = item.name;
+      select.append(option);
+    }
+  }
+
+  function drawOptions() {
+    for (const select of $$('select[name="branch"]')) fillSelect(select, branches, "Choose branch");
+    fillSelect($('select[name="branch_id"]'), branches, "Choose branch");
+    for (const select of $$('select[name="type"], select[name="asset_type_id"]')) fillSelect(select, assetTypes, "Choose asset type");
+    const noBranches = branches.length === 0;
+    $('select[name="branch"]').disabled = noBranches;
+    $('#userForm button[type="submit"]').disabled = noBranches;
+    $("#userBranchStatus").classList.toggle("hidden", !noBranches);
+    $("#userBranchStatus").firstChild.textContent = currentUser && !currentUser.is_admin
+      ? "Your account has no assigned branch. Ask an administrator to assign one. "
+      : "No branches exist in the database, so a user cannot be saved yet. Add a branch in Settings first. ";
+    $("#openSettingsForBranch").classList.toggle("hidden", Boolean(currentUser && !currentUser.is_admin));
+  }
+
+  function renderCatalog(list, items, label) {
+    list.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement("li");
+      empty.textContent = `No ${label} found.`;
+      list.append(empty);
+      return;
+    }
+    for (const item of items) {
+      const entry = document.createElement("li");
+      entry.textContent = `${item.id} · ${item.name}`;
+      list.append(entry);
+    }
+  }
+
+  function validateCatalog(items, label) {
+    if (!Array.isArray(items)) throw new Error(`${label} response was not a list.`);
+    return items.map(item => {
+      if (!item || !Number.isSafeInteger(item.id) || item.id < 1 || typeof item.name !== "string" || !item.name.trim()) {
+        throw new Error(`${label} response contains an invalid entry.`);
+      }
+      return { id: item.id, name: item.name.trim().toUpperCase() };
+    });
+  }
+
+  function readLegacyCatalogs() {
+    const stored = localStorage.getItem(legacySettingsKey);
+    if (!stored) return { branches: [], types: [] };
+    let settings;
+    try {
+      settings = JSON.parse(stored);
+    } catch {
+      throw new Error("Saved catalog settings could not be read. They have been left unchanged.");
+    }
+    if (!settings || typeof settings !== "object") {
+      throw new Error("Saved catalog settings have an invalid format. They have been left unchanged.");
+    }
+    return {
+      branches: Array.isArray(settings.branches) ? settings.branches : [],
+      types: Array.isArray(settings.types) ? settings.types : []
+    };
+  }
+
+  async function migrateLegacyCatalogs(legacy, loadedBranches, loadedAssetTypes) {
+    let imported = 0;
+    const entries = [
+      { source: legacy.branches, target: loadedBranches, path: "/branch/add", field: "branch_name", idField: "branch_id" },
+      { source: legacy.types, target: loadedAssetTypes, path: "/asset-type/add", field: "type_name", idField: "asset_type_id" }
+    ];
+    for (const catalog of entries) {
+      for (const entry of catalog.source) {
+        if (!entry || typeof entry.name !== "string") continue;
+        const name = entry.name.trim().toUpperCase();
+        if (!name || catalog.target.some(item => item.name === name)) continue;
+        if (catalog.field === "branch_name" && name === "ADMIN") continue;
+
+        const result = await request(catalog.path, {
+          method: "POST",
+          body: JSON.stringify({ [catalog.field]: name })
+        });
+        const id = result && result[catalog.idField];
+        if (!Number.isSafeInteger(id) || id < 1) {
+          throw new Error(`The server did not return a valid ID for ${name}.`);
+        }
+        catalog.target.push({ id, name });
+        imported++;
+      }
+    }
+    return imported;
+  }
+
+  async function loadCatalogs() {
+    try {
+      const legacy = readLegacyCatalogs();
+      let [branchResult, typeResult] = await Promise.all([
+        request("/branch/list"),
+        request("/asset-type/list")
+      ]);
+      let loadedBranches = validateCatalog(branchResult, "Branch catalog");
+      let loadedAssetTypes = validateCatalog(typeResult, "Asset-type catalog");
+      let imported = 0;
+      let migrationError = null;
+      try {
+        imported = await migrateLegacyCatalogs(legacy, loadedBranches, loadedAssetTypes);
+      } catch (error) {
+        migrationError = error;
+      }
+      if (imported || migrationError) {
+        [branchResult, typeResult] = await Promise.all([
+          request("/branch/list"),
+          request("/asset-type/list")
+        ]);
+        loadedBranches = validateCatalog(branchResult, "Branch catalog");
+        loadedAssetTypes = validateCatalog(typeResult, "Asset-type catalog");
+      }
+      branches = loadedBranches;
+      assetTypes = loadedAssetTypes;
+      drawOptions();
+      renderCatalog($("#branchCatalogList"), branches, "branches");
+      renderCatalog($("#typeCatalogList"), assetTypes, "asset types");
+      if (migrationError) {
+        notify(`Database lists loaded, but saved entries could not all be restored: ${migrationError.message}`, true);
+      } else {
+        notify(imported
+          ? `Restored ${imported} saved catalog entr${imported === 1 ? "y" : "ies"} with database IDs.`
+          : "Branch and asset-type lists loaded.");
+      }
+      return true;
+    } catch (error) {
+      notify(`Could not load branch and asset-type lists: ${error.message}`, true);
+      return false;
+    }
+  }
+
+  async function submitCatalogEntry(event, path, field) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await request(path, {
+        method: "POST",
+        body: JSON.stringify({ [field]: form.elements[field].value.trim().toUpperCase() })
+      });
+      form.reset();
+      if (!await loadCatalogs()) return;
+      notify(result.message || "Catalog entry added.");
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function uppercaseInput(event) {
+    const input = event.currentTarget;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    input.value = input.value.toUpperCase();
+    input.setSelectionRange(start, end);
+  }
+
+  function gradeClass(quality) {
+    const grade = String(quality || "").trim().toUpperCase();
+    return ["A", "B", "C", "D"].includes(grade) ? `grade-${grade.toLowerCase()}` : "";
+  }
+
+  function formatCapacity(value) {
+    const text = String(value ?? "").trim();
+    return /^\d+(?:\.\d+)?$/.test(text) ? `${text} GB` : value;
+  }
+
+  function renderAssets() {
+    const query = $("#assetSearch").value.trim().toLowerCase();
+    const rows = assets.filter(asset => Object.values(asset).some(value => String(value ?? "").toLowerCase().includes(query)));
+    const tbody = $("#assetRows");
+    tbody.replaceChildren();
+    for (const asset of rows) {
+      const tr = document.createElement("tr");
+      const values = [
+        { grade: asset.quality },
+        asset.branch_name,
+        asset.asset_name,
+        asset.asset_type,
+        asset.user,
+        asset.imei1,
+        asset.imei2,
+        asset.purchase_date,
+        formatCapacity(asset.ram),
+        formatCapacity(asset.rom),
+        asset.current_status,
+        asset.date_of_damage,
+        asset.what_damaged
+      ];
+      values.forEach((value, index) => {
+        const td = document.createElement("td");
+        if (index === 0) {
+          const badge = document.createElement("span");
+          badge.className = `grade ${gradeClass(value.grade)}`.trim();
+          badge.textContent = !value.grade || value.grade === "NA" ? "–" : value.grade;
+          td.append(badge);
+        } else {
+          td.textContent = value ?? "–";
+        }
+        tr.append(td);
+      });
+      tbody.append(tr);
+    }
+    $("#assetEmpty").classList.toggle("hidden", rows.length > 0);
+  }
+
+  async function loadAssets() {
+    notify("Loading assets…");
+    try {
+      const result = await request("/asset/list");
+      if (!Array.isArray(result)) throw new Error("The asset list response was not an array.");
+      assets = result;
+      renderAssets();
+      notify(`Loaded ${assets.length} asset${assets.length === 1 ? "" : "s"}.`);
+      if (activeView === "report") renderReport();
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  async function loadCount(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const branch = Number(form.elements.branch.value);
+    const type = Number(form.elements.type.value);
+    if (!branch || !type) return;
+    $("#countResult").textContent = "Loading count…";
+    try {
+      const result = await request(`/asset/count?branch_id=${encodeURIComponent(branch)}&asset_type_id=${encodeURIComponent(type)}`);
+      const branchName = branches.find(item => item.id === branch)?.name || `Branch ${branch}`;
+      const typeName = assetTypes.find(item => item.id === type)?.name || `Type ${type}`;
+      $("#countResult").textContent = `${branchName} · ${typeName}: ${result.count}`;
+      notify("Count loaded.");
+    } catch (error) {
+      $("#countResult").textContent = "The count could not be loaded.";
+      notify(error.message, true);
+    }
+  }
+
+  function renderReport() {
+    const { byBranch, grades } = reportData();
+    const total = assets.length;
+    $("#reportStats").replaceChildren(
+      statCard(total, "Assets visible"),
+      ...Object.entries(grades).map(([grade, count]) => statCard(count, `Grade ${grade}`))
+    );
+    const tbody = $("#reportRows");
+    tbody.replaceChildren();
+    for (const [name, data] of byBranch) {
+      const tr = document.createElement("tr");
+      [name, data.total, data.grades.A, data.grades.B, data.grades.C, data.grades.D, data.other].forEach(value => {
+        const td = document.createElement("td");
+        td.textContent = value;
+        tr.append(td);
+      });
+      tbody.append(tr);
+    }
+    $("#reportEmpty").classList.toggle("hidden", byBranch.size > 0);
+  }
+
+  function reportData() {
+    const byBranch = new Map();
+    const grades = { A: 0, B: 0, C: 0, D: 0 };
+    for (const asset of assets) {
+      const name = asset.branch_name || "Unknown branch";
+      if (!byBranch.has(name)) byBranch.set(name, { total: 0, grades: { A: 0, B: 0, C: 0, D: 0 }, other: 0 });
+      const record = byBranch.get(name);
+      record.total++;
+      const grade = String(asset.quality || "").trim().toUpperCase();
+      if (Object.prototype.hasOwnProperty.call(record.grades, grade)) record.grades[grade]++;
+      else record.other++;
+      if (Object.prototype.hasOwnProperty.call(grades, grade)) grades[grade]++;
+    }
+    return { byBranch, grades };
+  }
+
+  function downloadReport() {
+    const { byBranch } = reportData();
+    const rows = [["Branch", "Assets", "Grade A", "Grade B", "Grade C", "Grade D", "Other grades"]];
+    for (const [name, data] of byBranch) rows.push([name, data.total, data.grades.A, data.grades.B, data.grades.C, data.grades.D, data.other]);
+    const csv = rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "magnus-asset-report.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function statCard(value, title) {
+    const card = document.createElement("div");
+    card.className = "stat";
+    const amount = document.createElement("strong");
+    amount.textContent = value;
+    const caption = document.createElement("span");
+    caption.textContent = title;
+    card.append(amount, caption);
+    return card;
+  }
+
+  const gbOf = text => { const m = String(text || "").match(/([\d.]+)\s*(tb|gb|mb)?/i); if (!m) return 0; const n = parseFloat(m[1]), u = (m[2] || "gb").toLowerCase(); return u === "tb" ? n * 1024 : u === "mb" ? n / 1024 : n; };
+  const luhnOk = n => /^\d{15}$/.test(n) && [...n].reduce((t, c, i) => { let d = +c * (i % 2 ? 2 : 1); return t + (d > 9 ? d - 9 : d); }, 0) % 10 === 0;
+  const isPhoneType = name => /MOBILE|PHONE|TABLET/i.test(name || "");
+  function computeGrade(form) {
+    const f = new FormData(form), typeSelect = form.elements.asset_type_id;
+    if (!typeSelect.value) return "";
+    const typeName = typeSelect.selectedOptions[0] ? typeSelect.selectedOptions[0].textContent : "";
+    const status = f.get("current_status");
+    if (status === "DAMAGED" || status === "RETIRED") return "NA";
+    if (!isPhoneType(typeName)) return "NA";
+    const bought = new Date(f.get("purchase_date")), ram = gbOf(f.get("ram")), rom = gbOf(f.get("rom"));
+    if (isNaN(bought) || !ram || !rom) return "";
+    const age = (Date.now() - bought) / 864e5, damaged = status !== "WORKING";
+    if (ram >= 6 && rom >= 256 && age <= 730) return age <= 365 && !damaged ? "A" : "B";
+    return ram >= 4 && rom >= 128 ? "C" : "D";
+  }
+  function refreshAssetForm() {
+    const form = $("#assetForm"), status = form.elements.current_status.value, g = computeGrade(form);
+    $$(".dmg", form).forEach(l => l.classList.toggle("hidden", status === "WORKING"));
+    form.elements.quality.value = g;
+    $("#gradeNow").textContent = !form.elements.asset_type_id.value
+      ? "Select a phone or tablet type"
+      : g === "NA" ? "No grade" : g || "Fill purchase date, RAM and ROM";
+  }
+  async function readImages() {
+    const form = $("#assetForm"), note = $("#readNote");
+    const phone = [...$("#phonePics").files], warr = $("#warrPic").files[0];
+    if (!phone.length && !warr) { note.textContent = "Choose at least one image."; return; }
+    note.textContent = "Reading images…";
+    const ask = async (file, text) => {
+      const r = await request(`/image/extract?text=${encodeURIComponent(text)}`, { method: "POST", body: file, headers: { "Content-Type": file.type } });
+      return String(r.result || "");
+    };
+    const pick = (t, re) => { const m = t.match(re); return m ? m[1] : ""; };
+    try {
+      for (const file of phone) {
+        const t = await ask(file, "Mobile model name; IMEI 1; IMEI 2; installed RAM in GB; storage (ROM) in GB. Write each as 'label: value'.");
+        const set = (n, v) => { if (v && !form.elements[n].value) form.elements[n].value = v; };
+        set("asset_name", pick(t, /(?:model|name)[^:\n]*:\s*([^\n]+)/i).trim());
+        set("imei1", pick(t, /IMEI\s*1[^:\n]*:\s*(\d{15})/i));
+        set("imei2", pick(t, /IMEI\s*2[^:\n]*:\s*(\d{15})/i));
+        const ram = pick(t, /RAM[^:\n]*:\s*([\d.]+)/i), rom = pick(t, /(?:ROM|storage)[^:\n]*:\s*([\d.]+)/i);
+        if (ram && !form.elements.ram.value) form.elements.ram.value = ram + " GB";
+        if (rom && !form.elements.rom.value) form.elements.rom.value = rom + " GB";
+      }
+      if (warr) {
+        const t = await ask(warr, "Warranty expiry date in YYYY-MM-DD format. Reply 'expiry: YYYY-MM-DD'.");
+        const d = pick(t, /(\d{4}-\d{2}-\d{2})/);
+        if (d) { $("#expiry").value = d; setPurchaseFromExpiry(); }
+      }
+      note.textContent = "Check every field against the device before saving.";
+    } catch (error) { note.textContent = error.message; }
+    refreshAssetForm();
+  }
+  function setPurchaseFromExpiry() {
+    const v = $("#expiry").value; if (!v) return;
+    const [y, m, d] = v.split("-");
+    $("#assetForm").elements.purchase_date.value = `${y - 1}-${m}-${m === "02" && d === "29" ? "28" : d}`;
+  }
+
+  async function submitAsset(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = Object.fromEntries(new FormData(form));
+    data.branch_id = Number(data.branch_id);
+    data.asset_type_id = Number(data.asset_type_id);
+    data.imei2 = data.imei2 || null;
+    data.DateOfDamage = data.DateOfDamage || null;
+    data.what_damaged = data.what_damaged || null;
+    const typeName = form.elements.asset_type_id.selectedOptions[0]?.textContent || "";
+    if (/MOBILE|PHONE/i.test(typeName) && (!luhnOk(data.imei1) || (data.imei2 && !luhnOk(data.imei2)))) { notify("IMEI is not valid. It must be 15 digits exactly as shown on the phone.", true); return; }
+    if (["DAMAGED_USABLE", "DAMAGED"].includes(data.current_status) && (!data.DateOfDamage || !data.what_damaged)) { notify("Fill in the damaged part and the damaged since date.", true); return; }
+    if (assets.some(a => [a.imei1, a.imei2].some(n => n && (n === data.imei1 || n === data.imei2)))) { notify("This IMEI or serial number is already in the ledger.", true); return; }
+    data.quality = computeGrade(form);
+    if (!data.quality) { notify("Fill in purchase date, RAM and ROM first.", true); return; }
+    if (data.current_status === "WORKING") { data.DateOfDamage = null; data.what_damaged = null; }
+    if (!data.current_status) delete data.current_status;
+    try {
+      const result = await request("/asset/add", { method: "POST", body: JSON.stringify(data) });
+      form.reset();
+      refreshAssetForm();
+      $("#assetDialog").close();
+      notify(result.message || "Asset added successfully.");
+      await loadAssets();
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  async function submitUser(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const data = Object.fromEntries(new FormData(form));
+    data.User_name = data.username;
+    data.branch_id = Number(data.branch);
+    delete data.username;
+    delete data.branch;
+    button.disabled = true;
+    try {
+      await request("/user/add", { method: "POST", body: JSON.stringify(data) });
+      form.reset();
+      notify(`User ${data.User_name} was saved to the database.`);
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      button.disabled = branches.length === 0;
+    }
+  }
+
+  function selectView(view) {
+    if (!currentUser || (!currentUser.is_admin && ["report", "users", "settings"].includes(view))) {
+      notify("Admin access required.", true);
+      return;
+    }
+    activeView = view;
+    $$("#navigation button").forEach(button => {
+      if (button.dataset.view === view) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    $$("[data-panel]").forEach(panel => panel.classList.toggle("hidden", panel.dataset.panel !== view));
+    if (view === "assets") loadAssets();
+    if (view === "report") {
+      if (assets.length) renderReport();
+      else loadAssets();
+    }
+    if (view === "counts" && (!branches.length || !assetTypes.length)) {
+      notify("No branches or asset types are available. Add them in Settings first.", true);
+    } else if (view === "users" && !branches.length) {
+      notify("No branches are available. Add a branch in Settings first.", true);
+    }
+  }
+
+  $("#loginForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await request("/user/login", {
+        method: "POST",
+        body: JSON.stringify(Object.fromEntries(new FormData(form)))
+      });
+      if (!result || !result.access_token) throw new Error("The login response did not include an access token.");
+      sessionStorage.setItem(tokenKey, result.access_token);
+      await loadCurrentUser();
+      form.reset();
+      showApp();
+      notify("Signed in successfully.");
+      await loadAssets();
+      await loadCatalogs();
+    } catch (error) {
+      sessionStorage.removeItem(tokenKey);
+      currentUser = null;
+      notify(error.message, true);
+      app.classList.add("hidden");
+      $("#loginView").classList.remove("hidden");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("#navigation").addEventListener("click", event => {
+    const button = event.target.closest("button[data-view]");
+    if (button) selectView(button.dataset.view);
+  });
+  $("#countForm").addEventListener("submit", loadCount);
+  $("#assetForm").addEventListener("submit", submitAsset);
+  $("#userForm").addEventListener("submit", submitUser);
+  $("#branchForm").addEventListener("submit", event => submitCatalogEntry(event, "/branch/add", "branch_name"));
+  $("#typeForm").addEventListener("submit", event => submitCatalogEntry(event, "/asset-type/add", "type_name"));
+  $("#assetSearch").addEventListener("input", renderAssets);
+  $("#refreshAssets").addEventListener("click", loadAssets);
+  $("#refreshReport").addEventListener("click", loadAssets);
+  $("#refreshCatalogs").addEventListener("click", loadCatalogs);
+  $("#downloadReport").addEventListener("click", downloadReport);
+  $("#openAssetForm").addEventListener("click", () => { refreshAssetForm(); $("#assetDialog").showModal(); });
+  $("#assetForm").addEventListener("input", refreshAssetForm);
+  $("#assetForm").addEventListener("change", refreshAssetForm);
+  $("#expiry").addEventListener("change", () => { setPurchaseFromExpiry(); refreshAssetForm(); });
+  $("#readImages").addEventListener("click", readImages);
+  $("#openSettingsForBranch").addEventListener("click", () => selectView("settings"));
+  $$("[data-close]").forEach(button => button.addEventListener("click", () => $(`#${button.dataset.close}`).close()));
+
+  $("#logoutButton").addEventListener("click", () => {
+    sessionStorage.removeItem(tokenKey);
+    currentUser = null;
+    assets = [];
+    branches = [];
+    assetTypes = [];
+    drawOptions();
+    showLogin();
+  });
+  $("#themeButton").addEventListener("click", () => $("#themeDialog").showModal());
+  $("#branchForm [name='branch_name']").addEventListener("input", uppercaseInput);
+  $("#typeForm [name='type_name']").addEventListener("input", uppercaseInput);
+  $("#lightTheme").addEventListener("click", () => {
+    document.documentElement.dataset.theme = "light";
+    localStorage.setItem("magnus-ledger-theme", "light");
+  });
+  $("#darkTheme").addEventListener("click", () => {
+    document.documentElement.dataset.theme = "dark";
+    localStorage.setItem("magnus-ledger-theme", "dark");
+  });
+
+  const theme = localStorage.getItem("magnus-ledger-theme");
+  if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+  drawOptions();
+  if (sessionStorage.getItem(tokenKey)) {
+    (async () => {
+      try {
+        await loadCurrentUser();
+        showApp();
+        await loadAssets();
+        await loadCatalogs();
+      } catch (error) {
+        sessionStorage.removeItem(tokenKey);
+        currentUser = null;
+        showLogin();
+        notify(error.message, true);
+      }
+    })();
+  } else {
+    showLogin();
+  }
+})();

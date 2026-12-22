@@ -1,0 +1,38 @@
+from pydantic import BaseModel,Field,ConfigDict
+from datetime import date
+from typing import Optional
+
+class Asset_entry(BaseModel):
+    branch_id : int
+    asset_type_id : int
+    asset_name : str
+    user : str
+    imei1 : str = Field(max_length=15)
+    imei2 : Optional[str] = Field(default=None, max_length=15)
+    purchase_date : date
+    ram : str
+    rom : str
+    quality : str
+    current_status : str = "WORKING"
+    DateOfDamage : Optional[date] = None
+    what_damaged : Optional[str] = None
+
+class Asset_type_entry(BaseModel):
+    type_name : str
+
+class branch_entry(BaseModel):
+    branch_name : str = Field(min_length=1, max_length=255)
+
+class user_entry(BaseModel):
+    User_name : str
+    password : str
+    branch_id : int
+
+class user_login(BaseModel):
+    username : str
+    password : str
+
+class user_delete(BaseModel):
+    User_name : str
+    branch_id : int
+

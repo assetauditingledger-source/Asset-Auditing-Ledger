@@ -1,0 +1,26 @@
+# Magnus Ledger frontend
+
+This is a standalone, dependency-free frontend. Running `main.py` with
+FastAPI/Uvicorn serves this frontend at `/`, alongside the existing API.
+Sign in with an existing ledger account.
+
+API requests use the frontend's same origin, so no API URL setting is needed.
+
+On startup, the backend adds the standard branch list to the database when a
+branch is missing. The existing branch dropdowns load these database entries;
+additional branches can still be added from **Settings**.
+
+The authenticated `/branch/list` and `/asset-type/list` endpoints provide the
+real database IDs and names. The frontend loads these automatically for branch
+and asset-type selections. Admins can add missing branches and asset types from
+**Settings**; IDs are assigned by the database and names are saved in capitals.
+Previously saved browser-only catalog names are imported into the database on
+the next sign-in, preserving the names while replacing guessed IDs with actual
+database IDs.
+
+The UI uses the existing `/user/login`, `/asset/list`, `/asset/add`,
+`/asset/count`, and `/user/add` endpoints. Counts are read-only; the current
+API has no count-edit endpoint. Asset list responses omit asset IDs, and there
+is no users-list endpoint, so this frontend does not offer asset deletion or
+user browsing. The report and CSV are calculated from the assets visible to the
+signed-in account; they are not a counted-versus-entered reconciliation.

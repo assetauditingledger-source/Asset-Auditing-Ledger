@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0d10">
+  <title>Magnus | Asset Auditing Ledger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@400..700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <section id="loginView" class="box hidden" aria-labelledby="loginTitle">
+    <header class="brand"><h1 id="loginTitle">Magnus</h1><small>Asset Auditing Ledger</small></header>
+    <p class="muted">Sign in with your ledger account.</p>
+    <div id="loginMessage" class="notice hidden" role="status" aria-live="polite"></div>
+    <form id="loginForm" class="fields">
+      <label>Username<input name="username" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <main id="app" class="shell hidden">
+    <div class="layout">
+      <aside class="sidebar">
+        <header class="brand"><h1>Magnus</h1><small>Asset Auditing Ledger</small></header>
+        <nav id="navigation" aria-label="Main navigation">
+          <button type="button" data-view="counts" aria-current="page">Branch counts</button>
+          <button type="button" data-view="assets">Assets</button>
+          <button id="adminReportNav" type="button" data-view="report">Admin report</button>
+          <button id="adminUsersNav" type="button" data-view="users">Users</button>
+          <button id="adminSettingsNav" type="button" data-view="settings">Settings</button>
+        </nav>
+        <div class="side-footer">
+          <div id="identity" class="identity"></div>
+          <button id="logoutButton" type="button" class="subtle">Sign out</button>
+        </div>
+      </aside>
+      <div class="content">
+        <div id="message" class="notice" role="status" aria-live="polite"></div>
+        <section data-panel="counts">
+          <div class="view-header"><h2>Branch counts</h2></div>
+          <div class="box">
+            <form id="countForm" class="fields">
+              <label>Branch<select name="branch" required></select></label>
+              <label>Asset type<select name="type" required></select></label>
+              <button class="primary" type="submit">Check count</button>
+            </form>
+          </div>
+          <div id="countResult" class="box muted">Choose a branch and asset type to view the recorded count.</div>
+          <p class="help">Counts are read-only here: the current API has no endpoint for editing a branch count.</p>
+        </section>
+        <section data-panel="assets" class="hidden">
+          <div class="view-header"><h2>Assets</h2><button id="openAssetForm" class="primary" type="button">＋ Add asset</button></div>
+          <div class="row" style="margin-bottom:14px"><input id="assetSearch" type="search" placeholder="Search name, user, IMEI or branch" aria-label="Search assets"><button id="refreshAssets" type="button">Refresh</button></div>
+          <div class="table-wrap"><table><thead><tr><th>Grade</th><th>Branch</th><th>Asset</th><th>Type</th><th>Current user</th><th>IMEI 1</th><th>IMEI 2</th><th>Purchase date</th><th>RAM</th><th>ROM</th><th>Status</th><th>Date of damage</th><th>Damaged part</th></tr></thead><tbody id="assetRows"></tbody></table><div id="assetEmpty" class="empty hidden">No assets to display.</div></div>
+          <p class="help" style="margin-top:10px">The asset list API does not return asset IDs, so existing records cannot safely be edited or deleted from this screen.</p>
+        </section>
+        <section data-panel="report" class="hidden">
+          <div class="view-header"><h2>Admin report</h2><div class="row"><button id="downloadReport" type="button">Download CSV</button><button id="refreshReport" type="button">Refresh report</button></div></div>
+          <p class="notice">Report totals cover only the assets visible to your account. The API does not expose a separate counted-vs-entered reconciliation report.</p>
+          <div id="reportStats" class="stats"></div>
+          <div class="table-wrap"><table><thead><tr><th>Branch</th><th>Assets</th><th>A</th><th>B</th><th>C</th><th>D</th><th>Other grades</th></tr></thead><tbody id="reportRows"></tbody></table><div id="reportEmpty" class="empty hidden">No report data. Refresh to load assets.</div></div>
+        </section>
+        <section data-panel="users" class="hidden">
+          <div class="view-header"><h2>Users</h2></div>
+          <div class="box">
+            <h3 style="margin-top:0">Add a user</h3>
+            <form id="userForm" class="fields">
+              <label>Username / staff ID<input name="username" autocomplete="off" required></label>
+              <label>Temporary password<input name="password" type="password" autocomplete="new-password" required></label>
+              <label>Branch<select name="branch" required></select></label>
+              <button class="primary" type="submit">Create user</button>
+            </form>
+            <p id="userBranchStatus" class="help hidden" style="margin-top:12px">No branches exist in the database, so a user cannot be saved yet. Add a branch in Settings first. <button id="openSettingsForBranch" type="button" class="subtle">Open Settings</button></p>
+          </div>
+          <p class="help">The API does not provide a users-list endpoint. Creating users is restricted to admins by the backend.</p>
+        </section>
+        <section data-panel="settings" class="hidden">
+          <div class="view-header"><h2>Settings</h2><button id="refreshCatalogs" type="button">Refresh lists</button></div>
+          <div class="box">
+            <h3 style="margin-top:0">Branches</h3>
+            <p class="help">These entries use the actual database IDs. New branch IDs are assigned by the database.</p>
+            <ul id="branchCatalogList" class="catalog-list"></ul>
+            <form id="branchForm" class="fields">
+              <label>New branch name<input name="branch_name" autocomplete="off" required></label>
+              <button class="primary" type="submit">Add branch</button>
+            </form>
+          </div>
+          <div class="box">
+            <h3 style="margin-top:0">Asset types</h3>
+            <ul id="typeCatalogList" class="catalog-list"></ul>
+            <form id="typeForm" class="fields">
+              <label>New asset type<input name="type_name" autocomplete="off" required></label>
+              <button class="primary" type="submit">Add asset type</button>
+            </form>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="assetDialog">
+    <div class="dialog-head"><h2>Add asset</h2><button type="button" data-close="assetDialog" aria-label="Close">✕</button></div>
+    <form id="assetForm" class="fields">
+      <label>Branch<select name="branch_id" required></select></label>
+      <label>Asset type<select name="asset_type_id" required></select></label>
+      <label>Asset name<input name="asset_name" required></label>
+      <label>Current user<input name="user" required></label>
+      <label>Device name<input type="file" id="phonePics" accept="image/*" multiple></label>
+      <label>E-warranty card (optional)<input type="file" id="warrPic" accept="image/*"></label>
+      <div style="grid-column:1/-1"><button type="button" id="readImages">Read details from images</button> <span id="readNote" class="help"></span></div>
+      <label>IMEI 1 / Serial number<input name="imei1" maxlength="15" required></label>
+      <label>IMEI 2 (optional)<input name="imei2" maxlength="15"></label>
+      <label>Warranty expiry date<input id="expiry" type="date"></label>
+      <label>Purchase date<input name="purchase_date" type="date" required></label>
+      <label>RAM<input name="ram" placeholder="8 GB" required></label>
+      <label>ROM<input name="rom" placeholder="256 GB" required></label>
+      <label>Damaged?<select name="current_status" required><option value="WORKING">No</option><option value="DAMAGED_USABLE">Yes, but usable</option><option value="DAMAGED">Yes, not usable</option><option value="UNDER_REPAIR">Under repair</option><option value="RETIRED">Retired</option></select></label>
+      <label class="dmg">Damaged since<input name="DateOfDamage" type="date"></label>
+      <label class="dmg">Damaged part<input name="what_damaged" list="partList" placeholder="Choose or type"></label>
+      <datalist id="partList"><option>Display</option><option>Back panel</option><option>Battery</option><option>Camera</option><option>Charging port</option><option>Speaker</option><option>Mic</option><option>Buttons</option></datalist>
+      <label>Quality grade (automatic)<output id="gradeNow">Select a phone or tablet type</output><input type="hidden" name="quality" value=""></label>
+      <div class="dialog-actions" style="grid-column:1/-1"><button type="button" data-close="assetDialog">Cancel</button><button class="primary" type="submit">Save asset</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="themeDialog">
+    <div class="dialog-head"><h2>Appearance</h2><button type="button" data-close="themeDialog" aria-label="Close">✕</button></div>
+    <p class="muted">Choose a color theme for this browser.</p>
+    <div class="row"><button id="lightTheme" type="button">Light theme</button><button id="darkTheme" type="button">Dark theme</button></div>
+  </dialog>
+  <button id="themeButton" type="button">Appearance</button>
+  <script src="app.js" defer></script>
+</body>
+</html>
