@@ -425,36 +425,67 @@
     $$(".dmg", form).forEach(l => l.classList.toggle("hidden", status === "WORKING"));
     form.elements.quality.value = g;
     $("#captureInstructions").firstChild.textContent = laptop
-      ? "Use the camera button to fill the device name from an image. "
-      : "Use the camera buttons to fill the device name and IMEI. If the IMEI is on a different screen or label, capture that too. ";
+      ? "Use the camera button to capture the device name. "
+      : "Use the camera buttons to capture device details and IMEI. Capture the IMEI from a separate label if needed. ";
   }
-  async function extractImageText(file, text) {
-    const response = await request(`/image/extract?text=${encodeURIComponent(text)}`, {
+  async function analyzeAssetImage(file, purpose) {
+    const response = await request(`/image/analyze?image_purpose=${encodeURIComponent(purpose)}`, {
       method: "POST",
       body: file,
       headers: { "Content-Type": file.type }
     });
-    return String(response.result || "");
+    return response;
   }
 
-  async function readCapturedFile(file, target, prompt, parse, label) {
-    const note = $("#captureStatus");
-    if (target.value.trim()) {
-      note.textContent = `${label} is already entered; the value was left unchanged.`;
+  const imagePurposeLabels = {
+    device: "device details",
+    imei: "IMEI",
+    warranty: "warranty expiry"
+  };
+  const imageFieldsByPurpose = {
+    device: [["asset_name", "device_name"], ["ram", "ram"], ["rom", "rom"]],
+    imei: [["imei1", "imei1"]],
+    warranty: [["warranty_expiry", "warranty_expiry"]]
+  };
+  function fieldsForImagePurpose(purpose) {
+    const fields = imageFieldsByPurpose[purpose];
+    if (!fields) throw new Error(`Unsupported image purpose: ${purpose}`);
+    const typeName = $("#assetForm").elements.asset_type_id.selectedOptions[0]?.textContent || "";
+    return purpose === "device" && isLaptopType(typeName) ? fields.slice(0, 1) : fields;
+  }
+  async function readCapturedFile(file, purpose) {
+    const note = $("#captureStatus"), form = $("#assetForm");
+    const fields = fieldsForImagePurpose(purpose);
+    if (!fields.some(([fieldName]) => !form.elements[fieldName].value.trim())) {
+      note.textContent = `The ${imagePurposeLabels[purpose]} are already entered; no values were changed.`;
       return;
     }
-    note.textContent = `Reading ${label.toLowerCase()}…`;
+    note.textContent = `Analyzing image for ${imagePurposeLabels[purpose]} with AI…`;
     try {
-      const result = await extractImageText(file, prompt);
-      const value = parse(result);
-      if (!value) {
-        note.textContent = `${label} was not found. Enter it manually or try another image.`;
-        return;
+      const result = await analyzeAssetImage(file, purpose);
+      if (!result || typeof result !== "object") throw new Error("Image analysis returned no fields.");
+      let filled = 0;
+      for (const [fieldName, resultName] of fields) {
+        const target = form.elements[fieldName];
+        const rawValue = result[resultName];
+        if (!target || rawValue == null || target.value.trim()) continue;
+        const value = String(rawValue).trim();
+        if (!value) continue;
+        if (target instanceof HTMLSelectElement) {
+          const option = [...target.options].find(item => item.value.trim().toLowerCase() === value.toLowerCase());
+          if (!option) continue;
+          target.value = option.value;
+        } else {
+          target.value = value;
+          if (target.value !== value) continue;
+        }
+        target.dispatchEvent(new Event("input", { bubbles: true }));
+        target.dispatchEvent(new Event("change", { bubbles: true }));
+        filled++;
       }
-      target.value = value;
-      target.dispatchEvent(new Event("input", { bubbles: true }));
-      target.dispatchEvent(new Event("change", { bubbles: true }));
-      note.textContent = `${label} read. Check it before saving.`;
+      note.textContent = filled
+        ? `AI filled ${filled} ${imagePurposeLabels[purpose]} field${filled === 1 ? "" : "s"}. Check the values before saving.`
+        : `AI found no missing ${imagePurposeLabels[purpose]} details. Enter them manually or try another image.`;
     } catch (error) {
       note.textContent = error.message;
     }
@@ -475,8 +506,10 @@
     $("#takeCameraPhoto").disabled = true;
   };
   async function openCameraCapture(capture) {
-    if (capture.target.value.trim()) {
-      $("#captureStatus").textContent = `${capture.label} is already entered; the value was left unchanged.`;
+    const form = $("#assetForm");
+    const fields = fieldsForImagePurpose(capture.purpose);
+    if (!fields.some(([fieldName]) => !form.elements[fieldName].value.trim())) {
+      $("#captureStatus").textContent = `The ${imagePurposeLabels[capture.purpose]} are already entered; no values were changed.`;
       return;
     }
     cameraCapture = capture;
@@ -535,37 +568,19 @@
     if (!cameraDialog.open || cameraCapture !== capture) return;
     stopCamera();
     cameraDialog.close();
-    await readCapturedFile(image, capture.target, capture.prompt, capture.parse, capture.label);
+    await readCapturedFile(image, capture.purpose);
   }
 
-  const parseDeviceName = text => {
-    const value = text.trim().replace(/^device name:\s*/i, "");
-    return /^(not found|unknown|n\/a)$/i.test(value) ? "" : value;
-  };
-  const parseImei = text => {
-    const match = text.match(/\b\d(?:[\s-]*\d){14}\b/);
-    return match ? match[0].replace(/\D/g, "") : "";
-  };
-  const parseWarrantyDate = text => {
-    const match = text.match(/\b\d{4}-\d{2}-\d{2}\b/);
-    return match ? match[0] : "";
-  };
   const captureDeviceName = () => openCameraCapture({
-    target: $("#assetForm").elements.asset_name,
-    prompt: "Read the device model or product name shown in the image. Return only the name; do not guess.",
-    parse: parseDeviceName,
+    purpose: "device",
     label: "device name"
   });
   const captureImei1 = () => openCameraCapture({
-    target: $("#assetForm").elements.imei1,
-    prompt: "Read IMEI 1 from the image. Return only the 15 digits; do not guess.",
-    parse: parseImei,
+    purpose: "imei",
     label: "IMEI 1"
   });
   const captureWarrantyExpiry = () => openCameraCapture({
-    target: $("#assetForm").elements.warranty_expiry,
-    prompt: "Read the warranty expiry date from the image and return it as YYYY-MM-DD. Do not guess.",
-    parse: parseWarrantyDate,
+    purpose: "warranty",
     label: "warranty expiry"
   });
 
