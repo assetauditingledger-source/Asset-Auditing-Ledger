@@ -128,6 +128,10 @@ tbody tr:hover { background: var(--field); }
 .grade-d { color: var(--danger); }
 .empty { padding: 24px; color: var(--mute); text-align: center; }
 .help { margin: 0; color: var(--mute); font-size: 10px; }
+#captureStatus { display: block; overflow-wrap: anywhere; }
+#captureStatus[data-state="error"] { color: var(--danger); }
+#captureStatus[data-state="success"] { color: var(--primary); }
+#captureStatus[data-state="pending"] { color: var(--primary); }
 .catalog-list { display: grid; gap: 8px; margin: 12px 0 18px; padding: 0; list-style: none; }
 .catalog-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 9px; }
 .hidden { display: none !important; }
@@ -145,6 +149,14 @@ dialog::backdrop { background: rgba(6, 24, 18, .68); }
 .camera-actions { display: flex; flex: 0 0 auto; justify-content: center; }
 .camera-shutter { display: grid; width: 56px; height: 56px; min-width: 56px; place-items: center; padding: 12px; border-radius: 50%; }
 .camera-shutter svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.image-processing-dialog { width: min(390px, calc(100% - 24px)); text-align: center; }
+.image-processing-dialog h2 { margin: 0 0 20px; }
+.image-processing-spinner { width: 48px; height: 48px; margin: 0 auto; border: 5px solid var(--line); border-top-color: var(--primary); border-radius: 50%; animation: image-processing-spin .8s linear infinite; }
+.image-processing-status { margin: 18px 0; overflow-wrap: anywhere; }
+.image-processing-status[data-state="error"] { color: var(--danger); }
+.image-processing-status[data-state="success"] { color: var(--primary); }
+.image-processing-dialog .dialog-actions { display: flex; justify-content: center; }
+@keyframes image-processing-spin { to { transform: rotate(360deg); } }
 #loginView { width: min(440px, calc(100% - 28px)); margin: min(14vh, 120px) auto; }
 #loginView .brand { margin: -4px 0 16px; padding-left: 0; }
 @media (max-width: 760px) {

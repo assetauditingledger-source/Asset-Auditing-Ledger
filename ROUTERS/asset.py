@@ -154,8 +154,8 @@ def add_asset(
         sim_number = None
         purchase_date = None
         warranty_expiry = None
-        ram = None
-        rom = None
+        ram = data.ram.strip() if data.ram and data.ram.strip() else None
+        rom = data.rom.strip() if data.rom and data.rom.strip() else None
         quality = "NA"
         current_status = data.current_status
         date_of_damage = data.DateOfDamage
