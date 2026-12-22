@@ -27,8 +27,7 @@
       <aside id="sidebar" class="sidebar">
         <header class="brand"><h1>Magnus</h1><small>Asset Auditing Ledger</small></header>
         <nav id="navigation" aria-label="Main navigation">
-          <button id="branchCountsNav" type="button" data-view="counts" aria-current="page">Branch counts</button>
-          <button type="button" data-view="assets">Assets</button>
+          <button type="button" data-view="assets" aria-current="page">Assets</button>
           <button id="adminReportNav" type="button" data-view="report">Admin report</button>
           <button id="adminUsersNav" type="button" data-view="users">Users</button>
           <button id="adminSettingsNav" type="button" data-view="settings">Settings</button>
@@ -47,18 +46,6 @@
           </div>
         </div>
         <div id="message" class="notice" role="status" aria-live="polite"></div>
-        <section data-panel="counts">
-          <div class="view-header"><h2>Branch counts</h2></div>
-          <div class="box">
-            <form id="countForm" class="fields">
-              <label>Branch<select name="branch" required></select></label>
-              <label>Asset type<select name="type" required></select></label>
-              <button class="primary" type="submit">Check count</button>
-            </form>
-          </div>
-          <div id="countResult" class="box muted">Choose a branch and asset type to view the saved-asset count.</div>
-          <p class="help">This is the automatic saved-asset count. Enter manual branch totals in the Assets tab.</p>
-        </section>
         <section data-panel="assets" class="hidden">
           <div class="view-header"><h2>Assets</h2><button id="openAssetForm" class="primary" type="button">＋ Add asset</button></div>
           <div class="row" style="margin-bottom:14px"><input id="assetSearch" type="search" placeholder="Search name, user, IMEI or branch" aria-label="Search assets"><button id="refreshAssets" type="button">Refresh</button></div>
@@ -154,8 +141,22 @@
         <span class="capture-control"><input name="warranty_expiry" type="date"><button type="button" class="capture-button" id="captureWarranty" aria-label="Capture warranty expiry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg></button></span>
       </label>
       <label class="non-laptop">Purchase date<input name="purchase_date" type="date" required></label>
-      <label>RAM<input name="ram" placeholder="e.g. 8 GB" required></label>
-      <label>ROM / Storage<input name="rom" placeholder="e.g. 256 GB or 1 TB" required></label>
+      <label>RAM<select name="ram" required>
+        <option value="" hidden>Choose RAM</option>
+        <option value="2 GB">2 GB</option>
+        <option value="4 GB">4 GB</option>
+        <option value="5 GB">5 GB</option>
+        <option value="6 GB">6 GB</option>
+        <option value="8 GB">8 GB</option>
+      </select></label>
+      <label>ROM / Storage<select name="rom" required>
+        <option value="" hidden>Choose ROM</option>
+        <option value="128 GB">128 GB</option>
+        <option value="256 GB">256 GB</option>
+        <option value="512 GB">512 GB</option>
+        <option value="1 TB">1 TB</option>
+        <option value="2 TB">2 TB</option>
+      </select></label>
       <label>Damaged?<select name="current_status" required><option value="WORKING">No</option><option value="DAMAGED_USABLE">Yes, but usable</option><option value="DAMAGED">Yes, not usable</option></select></label>
       <label class="dmg">Damaged since<input name="DateOfDamage" type="date"></label>
       <label class="dmg">Damaged part<input name="what_damaged" list="partList" placeholder="Choose or type"></label>

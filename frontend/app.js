@@ -8,7 +8,7 @@
   let assets = [];
   let manualAssetCounts = [];
   let currentUser = null;
-  let activeView = "counts";
+  let activeView = "assets";
   const loginView = $("#loginView");
   const app = $("#app");
 
@@ -83,7 +83,7 @@
     loginView.classList.add("hidden");
     app.classList.remove("hidden");
     const admin = currentUser && currentUser.is_admin;
-    const defaultView = admin ? "counts" : "assets";
+    const defaultView = "assets";
     const identity = currentUser
       ? `${currentUser.username}${currentUser.branch_name ? ` · ${currentUser.branch_name}` : ""}`
       : "Signed in";
@@ -93,7 +93,6 @@
     $("#branchUserHeader").classList.toggle("hidden", admin);
     $("#identity").textContent = identity;
     $("#branchUserIdentity").textContent = identity;
-    $("#branchCountsNav").classList.toggle("hidden", !admin);
     for (const id of ["adminReportNav", "adminUsersNav", "adminSettingsNav"]) {
       $(`#${id}`).classList.toggle("hidden", !admin);
     }
@@ -147,13 +146,15 @@
       }
     }
     const countBranchSelect = $("#branchAssetCountBranch");
-    const selectedCountBranch = countBranchSelect.value;
-    fillSelect(countBranchSelect, branches, "Choose branch");
-    const defaultCountBranch = assignedBranchId || selectedCountBranch;
-    if (branches.some(branch => String(branch.id) === defaultCountBranch)) {
-      countBranchSelect.value = defaultCountBranch;
+    if (countBranchSelect) {
+      const selectedCountBranch = countBranchSelect.value;
+      fillSelect(countBranchSelect, branches, "Choose branch");
+      const defaultCountBranch = assignedBranchId || selectedCountBranch;
+      if (branches.some(branch => String(branch.id) === defaultCountBranch)) {
+        countBranchSelect.value = defaultCountBranch;
+      }
+      countBranchSelect.disabled = branches.length === 0;
     }
-    countBranchSelect.disabled = branches.length === 0;
     const assetBranchSelect = $('select[name="branch_id"]');
     fillSelect(assetBranchSelect, branches, "Choose branch");
     if (assignedBranchId && branches.some(branch => String(branch.id) === assignedBranchId)) {
@@ -488,25 +489,6 @@
       renderBranchAssetCounts();
       if (activeView === "report") renderReport();
     } catch (error) {
-      notify(error.message, true);
-    }
-  }
-
-  async function loadCount(event) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const branch = Number(form.elements.branch.value);
-    const type = Number(form.elements.type.value);
-    if (!branch || !type) return;
-    $("#countResult").textContent = "Loading count…";
-    try {
-      const result = await request(`/asset/count?branch_id=${encodeURIComponent(branch)}&asset_type_id=${encodeURIComponent(type)}`);
-      const branchName = branches.find(item => item.id === branch)?.name || `Branch ${branch}`;
-      const typeName = assetTypes.find(item => item.id === type)?.name || `Type ${type}`;
-      $("#countResult").textContent = `${branchName} · ${typeName}: ${result.count}`;
-      notify("Count loaded.");
-    } catch (error) {
-      $("#countResult").textContent = "The count could not be loaded.";
       notify(error.message, true);
     }
   }
@@ -1050,9 +1032,7 @@
       if (assets.length) renderReport();
       else loadAssets();
     }
-    if (view === "counts" && (!branches.length || !assetTypes.length)) {
-      notify("No branches or asset types are available. Add them in Settings first.", true);
-    } else if (view === "users" && !branches.length) {
+    if (view === "users" && !branches.length) {
       notify("No branches are available. Add a branch in Settings first.", true);
     }
   }
@@ -1088,7 +1068,6 @@
     const button = event.target.closest("button[data-view]");
     if (button) selectView(button.dataset.view);
   });
-  $("#countForm").addEventListener("submit", loadCount);
   $("#branchAssetCountBranch").addEventListener("change", renderBranchAssetCounts);
   $("#assetForm").addEventListener("submit", submitAsset);
   $("#userForm").addEventListener("submit", submitUser);
