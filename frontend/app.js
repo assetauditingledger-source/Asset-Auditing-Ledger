@@ -493,7 +493,7 @@
         const selected = assetColumnFilters[key];
         if (!selected) return true;
         if (Array.isArray(selected)) {
-          if (selected.length === 0) return true;
+          if (selected.length === 0) return false;
           return selected.includes(displayColumnValue(key, getter(asset)));
         }
         return displayColumnValue(key, getter(asset)) === selected;
@@ -610,8 +610,10 @@
       clearButton.type = "button";
       clearButton.textContent = "Clear Filter";
       clearButton.addEventListener("click", () => {
-        assetColumnFilters[key] = [];
-        pendingSelections[key] = [];
+        assetColumnFilters[key] = "";
+        pendingSelections[key] = [...values];
+        selectAll.checked = true;
+        optionList.querySelectorAll("input").forEach(input => { input.checked = true; });
         menu.classList.add("hidden");
         renderAssets();
       });
@@ -642,6 +644,10 @@
       });
       menu.addEventListener("click", event => event.stopPropagation());
       filterWrap.append(filterButton, menu);
+      if (index === 0) {
+        menu.style.left = "0";
+        menu.style.transform = "none";
+      }
       th.append(title, filterWrap);
       headerRow.append(th);
     });
@@ -656,6 +662,10 @@
         const display = key === "grade" && (!text || text === "NA")
           ? "–"
           : text || "–";
+        if (Array.isArray(selected)) {
+          if (selected.length === 0) return false;
+          return selected.includes(display);
+        }
         return display === selected;
       });
     });

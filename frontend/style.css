@@ -213,8 +213,10 @@ th > span {
   background: var(--on-bg);
 }
 .table-filter-option input {
-  width: 14px;
-  min-height: 14px;
+  width: 13px;
+  height: 13px;
+  min-width: 13px;
+  min-height: 13px;
   margin: 0;
   accent-color: var(--primary);
 }
