@@ -26,6 +26,11 @@ class Asset_type_entry(BaseModel):
 class branch_entry(BaseModel):
     branch_name : str = Field(min_length=1, max_length=255)
 
+class manual_asset_count_entry(BaseModel):
+    branch_id: int = Field(gt=0)
+    asset_type_id: int = Field(gt=0)
+    count: int = Field(ge=0, le=2147483647)
+
 class user_entry(BaseModel):
     User_name : str
     password : str

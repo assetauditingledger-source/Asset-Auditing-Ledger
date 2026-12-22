@@ -40,6 +40,24 @@ class asset_count(Base):
     count = Column(Integer, nullable=False, default=0)
 
 
+class manual_asset_count(Base):
+    __tablename__ = "manual_asset_count"
+    __table_args__ = (
+        UniqueConstraint(
+            "branch_id",
+            "asset_type_id",
+            name="uq_manual_asset_count_branch_type",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    branch_id = Column(Integer, ForeignKey("branch.id"), nullable=False)
+    branch = relationship("branch", backref="manual_asset_counts")
+    asset_type_id = Column(Integer, ForeignKey("asset_type.id"), nullable=False)
+    asset_type = relationship("asset_type", backref="manual_asset_counts")
+    count = Column(Integer, nullable=False)
+
+
 class asset(Base):
     __tablename__ = "asset"
 

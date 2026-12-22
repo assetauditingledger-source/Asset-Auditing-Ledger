@@ -3,9 +3,20 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from DATABASE.Data_Base_confiq import get_db
-from MODEL.Database import asset, asset_count, asset_type, branch
+from MODEL.Database import (
+    asset,
+    asset_count,
+    asset_type,
+    branch,
+    manual_asset_count,
+)
 from MODEL.catalog_defaults import DEFAULT_BRANCHES
-from MODEL.schema import Asset_entry, Asset_type_entry, branch_entry
+from MODEL.schema import (
+    Asset_entry,
+    Asset_type_entry,
+    branch_entry,
+    manual_asset_count_entry,
+)
 from UTILS.auth import get_current_user, is_admin_user, require_admin
 
 
@@ -339,6 +350,91 @@ def get_asset_count(
         "branch_id": branch_id,
         "asset_type_id": asset_type_id,
         "count": count,
+    }
+
+
+@router.get("/asset/manual-counts")
+def get_manual_asset_counts(
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    query = (
+        db.query(manual_asset_count, branch.branch_name, asset_type.type_name)
+        .join(branch, manual_asset_count.branch_id == branch.id)
+        .join(asset_type, manual_asset_count.asset_type_id == asset_type.id)
+    )
+    if not is_admin_user(current_user):
+        if current_user.branch_id is None:
+            raise HTTPException(
+                status_code=403,
+                detail="Your account is not assigned to a branch",
+            )
+        query = query.filter(manual_asset_count.branch_id == current_user.branch_id)
+
+    records = query.order_by(
+        manual_asset_count.branch_id,
+        manual_asset_count.asset_type_id,
+    ).all()
+    return [
+        {
+            "branch_id": record.branch_id,
+            "branch_name": branch_name,
+            "asset_type_id": record.asset_type_id,
+            "asset_type": type_name,
+            "count": record.count,
+        }
+        for record, branch_name, type_name in records
+    ]
+
+
+@router.put("/asset/manual-count")
+def set_manual_asset_count(
+    data: manual_asset_count_entry,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    if not is_admin_user(current_user) and current_user.branch_id != data.branch_id:
+        raise HTTPException(
+            status_code=403,
+            detail="You can only update counts for your own branch",
+        )
+
+    branch_record = db.query(branch).filter(branch.id == data.branch_id).first()
+    if branch_record is None:
+        raise HTTPException(status_code=404, detail="Branch not found")
+    type_record = (
+        db.query(asset_type)
+        .filter(asset_type.id == data.asset_type_id)
+        .first()
+    )
+    if type_record is None:
+        raise HTTPException(status_code=404, detail="Asset type not found")
+
+    count_record = (
+        db.query(manual_asset_count)
+        .filter(
+            manual_asset_count.branch_id == data.branch_id,
+            manual_asset_count.asset_type_id == data.asset_type_id,
+        )
+        .first()
+    )
+    if count_record is None:
+        count_record = manual_asset_count(
+            branch_id=data.branch_id,
+            asset_type_id=data.asset_type_id,
+            count=data.count,
+        )
+        db.add(count_record)
+    else:
+        count_record.count = data.count
+
+    db.commit()
+    return {
+        "branch_id": data.branch_id,
+        "branch_name": branch_record.branch_name,
+        "asset_type_id": data.asset_type_id,
+        "asset_type": type_record.type_name,
+        "count": count_record.count,
     }
 
 

@@ -6,6 +6,7 @@
   let branches = [];
   let assetTypes = [];
   let assets = [];
+  let manualAssetCounts = [];
   let currentUser = null;
   let activeView = "counts";
   const loginView = $("#loginView");
@@ -43,27 +44,43 @@
     message.textContent = text;
     message.classList.toggle("error", isError);
     message.classList.remove("hidden");
-    const loginMessage = $("#loginMessage");
-    loginMessage.textContent = text;
-    loginMessage.classList.toggle("error", isError);
-    loginMessage.classList.remove("hidden");
+    if (!loginView.classList.contains("hidden")) {
+      const loginMessage = $("#loginMessage");
+      loginMessage.textContent = text;
+      loginMessage.classList.toggle("error", isError);
+      loginMessage.classList.remove("hidden");
+    }
   }
 
   function showLogin() {
     app.classList.add("hidden");
     loginView.classList.remove("hidden");
+    const loginMessage = $("#loginMessage");
+    loginMessage.textContent = "";
+    loginMessage.classList.remove("error");
+    loginMessage.classList.add("hidden");
   }
 
   function showApp() {
     loginView.classList.add("hidden");
     app.classList.remove("hidden");
     const admin = currentUser && currentUser.is_admin;
+    const defaultView = admin ? "counts" : "assets";
+    activeView = defaultView;
     $("#identity").textContent = currentUser
       ? `${currentUser.username}${currentUser.branch_name ? ` · ${currentUser.branch_name}` : ""}`
       : "Signed in";
+    $("#branchCountsNav").classList.toggle("hidden", !admin);
     for (const id of ["adminReportNav", "adminUsersNav", "adminSettingsNav"]) {
       $(`#${id}`).classList.toggle("hidden", !admin);
     }
+    $$("#navigation button").forEach(button => {
+      if (button.dataset.view === defaultView) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    $$("[data-panel]").forEach(panel => {
+      panel.classList.toggle("hidden", panel.dataset.panel !== defaultView);
+    });
     drawOptions();
   }
 
@@ -96,8 +113,28 @@
   }
 
   function drawOptions() {
-    for (const select of $$('select[name="branch"]')) fillSelect(select, branches, "Choose branch");
-    fillSelect($('select[name="branch_id"]'), branches, "Choose branch");
+    const assignedBranchId = currentUser && !currentUser.is_admin && currentUser.branch_id
+      ? String(currentUser.branch_id)
+      : "";
+    for (const select of $$('select[name="branch"]')) {
+      fillSelect(select, branches, "Choose branch");
+      if (assignedBranchId && branches.some(branch => String(branch.id) === assignedBranchId)) {
+        select.value = assignedBranchId;
+      }
+    }
+    const countBranchSelect = $("#branchAssetCountBranch");
+    const selectedCountBranch = countBranchSelect.value;
+    fillSelect(countBranchSelect, branches, "Choose branch");
+    const defaultCountBranch = assignedBranchId || selectedCountBranch;
+    if (branches.some(branch => String(branch.id) === defaultCountBranch)) {
+      countBranchSelect.value = defaultCountBranch;
+    }
+    countBranchSelect.disabled = branches.length === 0;
+    const assetBranchSelect = $('select[name="branch_id"]');
+    fillSelect(assetBranchSelect, branches, "Choose branch");
+    if (assignedBranchId && branches.some(branch => String(branch.id) === assignedBranchId)) {
+      assetBranchSelect.value = assignedBranchId;
+    }
     for (const select of $$('select[name="type"], select[name="asset_type_id"]')) fillSelect(select, assetTypes, "Choose asset type");
     const noBranches = branches.length === 0;
     $('select[name="branch"]').disabled = noBranches;
@@ -207,6 +244,7 @@
       branches = loadedBranches;
       assetTypes = loadedAssetTypes;
       drawOptions();
+      renderBranchAssetCounts();
       renderCatalog($("#branchCatalogList"), branches, "branches");
       renderCatalog($("#typeCatalogList"), assetTypes, "asset types");
       if (migrationError) {
@@ -261,6 +299,119 @@
     return /^\d+(?:\.\d+)?$/.test(text) ? `${text} GB` : value;
   }
 
+  function renderBranchAssetCounts() {
+    const body = $("#branchAssetCountRows");
+    const table = $("#branchAssetCountTable");
+    const empty = $("#branchAssetCountsEmpty");
+    const selectedBranchId = $("#branchAssetCountBranch").value;
+    body.replaceChildren();
+    const normalize = value => String(value || "").trim().toUpperCase();
+    const countTypes = assetTypes
+      .filter(type => ["MOBILE", "LAPTOP"].includes(normalize(type.name)))
+      .sort((first, second) => {
+        const firstName = normalize(first.name);
+        const secondName = normalize(second.name);
+        return firstName === secondName ? 0 : firstName === "MOBILE" ? -1 : 1;
+      });
+    const selectedBranch = branches.find(branch => String(branch.id) === selectedBranchId);
+    if (!branches.length || !countTypes.length || !selectedBranch) {
+      table.classList.add("hidden");
+      empty.classList.remove("hidden");
+      empty.textContent = !branches.length
+        ? "No accessible branches are available."
+        : !countTypes.length
+          ? "Mobile and Laptop asset types are not available."
+          : "Select a branch to view its report.";
+      return;
+    }
+    table.classList.remove("hidden");
+    empty.classList.add("hidden");
+
+    const branchIds = new Map(branches.map(branch => [normalize(branch.name), branch.id]));
+    const typeIds = new Map(countTypes.map(type => [normalize(type.name), type.id]));
+    const savedCounts = new Map();
+    for (const asset of assets) {
+      const branchId = branchIds.get(normalize(asset.branch_name));
+      const typeId = typeIds.get(normalize(asset.asset_type));
+      if (branchId === undefined || typeId === undefined) continue;
+      const key = `${branchId}:${typeId}`;
+      savedCounts.set(key, (savedCounts.get(key) || 0) + 1);
+    }
+    const manualCounts = new Map(
+      manualAssetCounts.map(record => [`${record.branch_id}:${record.asset_type_id}`, record.count])
+    );
+
+    for (const type of countTypes) {
+      const key = `${selectedBranch.id}:${type.id}`;
+      const row = document.createElement("tr");
+      const typeCell = document.createElement("td");
+      typeCell.textContent = type.name;
+      const savedCell = document.createElement("td");
+      savedCell.textContent = String(savedCounts.get(key) || 0);
+      const manualCell = document.createElement("td");
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.max = "2147483647";
+      input.step = "1";
+      input.value = manualCounts.has(key) ? String(manualCounts.get(key)) : "";
+      input.placeholder = "Enter count";
+      input.setAttribute("aria-label", `${selectedBranch.name} ${type.name} manual count`);
+      manualCell.append(input);
+      const actionCell = document.createElement("td");
+      const saveButton = document.createElement("button");
+      saveButton.type = "button";
+      saveButton.className = "primary";
+      saveButton.textContent = "Save";
+      saveButton.addEventListener("click", () => saveManualBranchCount(
+        selectedBranch.id,
+        type.id,
+        selectedBranch.name,
+        type.name,
+        input,
+        saveButton
+      ));
+      actionCell.append(saveButton);
+      row.append(typeCell, savedCell, manualCell, actionCell);
+      body.append(row);
+    }
+  }
+
+  async function saveManualBranchCount(branchId, assetTypeId, branchName, typeName, input, button) {
+    const count = Number(input.value);
+    if (!input.value.trim() || !Number.isSafeInteger(count) || count < 0 || count > 2147483647) {
+      notify("Enter a whole number from 0 to 2,147,483,647 for the manual count.", true);
+      input.focus();
+      return;
+    }
+    button.disabled = true;
+    try {
+      const saved = await request("/asset/manual-count", {
+        method: "PUT",
+        body: JSON.stringify({ branch_id: branchId, asset_type_id: assetTypeId, count })
+      });
+      if (
+        !saved ||
+        saved.branch_id !== branchId ||
+        saved.asset_type_id !== assetTypeId ||
+        saved.count !== count
+      ) {
+        throw new Error("The saved manual count response was invalid.");
+      }
+      const index = manualAssetCounts.findIndex(
+        record => record.branch_id === branchId && record.asset_type_id === assetTypeId
+      );
+      if (index < 0) manualAssetCounts.push(saved);
+      else manualAssetCounts[index] = saved;
+      renderBranchAssetCounts();
+      notify(`${branchName} · ${typeName} manual count saved.`);
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function renderAssets() {
     const query = $("#assetSearch").value.trim().toLowerCase();
     const rows = assets.filter(asset => Object.values(asset).some(value => String(value ?? "").toLowerCase().includes(query)));
@@ -306,10 +457,16 @@
   async function loadAssets() {
     notify("Loading assets…");
     try {
-      const result = await request("/asset/list");
+      const [result, manualCountResult] = await Promise.all([
+        request("/asset/list"),
+        request("/asset/manual-counts")
+      ]);
       if (!Array.isArray(result)) throw new Error("The asset list response was not an array.");
+      if (!Array.isArray(manualCountResult)) throw new Error("The manual branch count response was not an array.");
       assets = result;
+      manualAssetCounts = manualCountResult;
       renderAssets();
+      renderBranchAssetCounts();
       notify(`Loaded ${assets.length} asset${assets.length === 1 ? "" : "s"}.`);
       if (activeView === "report") renderReport();
     } catch (error) {
@@ -703,8 +860,11 @@
   }
 
   function selectView(view) {
-    if (!currentUser || (!currentUser.is_admin && ["report", "users", "settings"].includes(view))) {
-      notify("Admin access required.", true);
+    if (!currentUser || (!currentUser.is_admin && view !== "assets")) {
+      notify(
+        currentUser ? "Branch users can only access the Assets tab." : "Sign in required.",
+        true
+      );
       return;
     }
     activeView = view;
@@ -746,9 +906,8 @@
     } catch (error) {
       sessionStorage.removeItem(tokenKey);
       currentUser = null;
+      showLogin();
       notify(error.message, true);
-      app.classList.add("hidden");
-      $("#loginView").classList.remove("hidden");
     } finally {
       button.disabled = false;
     }
@@ -759,6 +918,7 @@
     if (button) selectView(button.dataset.view);
   });
   $("#countForm").addEventListener("submit", loadCount);
+  $("#branchAssetCountBranch").addEventListener("change", renderBranchAssetCounts);
   $("#assetForm").addEventListener("submit", submitAsset);
   $("#userForm").addEventListener("submit", submitUser);
   $("#branchForm").addEventListener("submit", event => submitCatalogEntry(event, "/branch/add", "branch_name"));
@@ -790,17 +950,8 @@
     drawOptions();
     showLogin();
   });
-  $("#themeButton").addEventListener("click", () => $("#themeDialog").showModal());
   $("#branchForm [name='branch_name']").addEventListener("input", uppercaseInput);
   $("#typeForm [name='type_name']").addEventListener("input", uppercaseInput);
-  $("#lightTheme").addEventListener("click", () => {
-    document.documentElement.dataset.theme = "light";
-    localStorage.setItem("magnus-ledger-theme", "light");
-  });
-  $("#darkTheme").addEventListener("click", () => {
-    document.documentElement.dataset.theme = "dark";
-    localStorage.setItem("magnus-ledger-theme", "dark");
-  });
 
   const theme = localStorage.getItem("magnus-ledger-theme");
   if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
