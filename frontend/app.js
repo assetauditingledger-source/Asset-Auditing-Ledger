@@ -738,6 +738,11 @@
     note.textContent = message;
     note.dataset.state = state;
   }
+  function normalizeCapacity(value) {
+    const text = value.trim().replace(/^(?:ram|rom|storage)(?:\s+capacity)?\s*[:=-]?\s*/i, "");
+    const match = text.match(/^(\d+(?:\.\d+)?)\s*(TB|GB|MB)\b/i);
+    return match ? `${Number(match[1])} ${match[2].toUpperCase()}` : text;
+  }
   function fieldsForImagePurpose(purpose) {
     const fields = imageFieldsByPurpose[purpose];
     if (!fields) throw new Error(`Unsupported image purpose: ${purpose}`);
@@ -764,7 +769,15 @@
         const value = String(rawValue).trim();
         if (!value) continue;
         if (target instanceof HTMLSelectElement) {
-          const option = [...target.options].find(item => item.value.trim().toLowerCase() === value.toLowerCase());
+          const comparableValue = ["ram", "rom"].includes(fieldName)
+            ? normalizeCapacity(value)
+            : value;
+          const option = [...target.options].find(item => {
+            const optionValue = ["ram", "rom"].includes(fieldName)
+              ? normalizeCapacity(item.value)
+              : item.value.trim();
+            return optionValue.toLowerCase() === comparableValue.toLowerCase();
+          });
           if (!option) {
             unsupportedValues.push(`${fieldName.toUpperCase()}: ${value}`);
             continue;

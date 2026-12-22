@@ -46,7 +46,8 @@ Device, IMEI, and warranty details are captured with the in-app camera and
 analyzed by Gemini 3.5 Flash-Lite; there is no image upload or gallery picker.
 Device photos can fill the device name, RAM, and ROM when clearly visible.
 RAM and storage accept values beyond a preset list and can be saved for laptops
-when captured.
+when captured. If Gemini 3.5 Flash-Lite returns a temporary 503 error, analysis
+retries with Gemini 3.6 Flash.
 IMEI photos fill both IMEI fields when both numbers are visible. Image analysis
 shows progress and a final result before returning to the form. This requires
 `AI_API_KEY`; the app has no local OCR engine or OCR fallback.
