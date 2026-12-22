@@ -27,7 +27,7 @@
       <aside class="sidebar">
         <header class="brand"><h1>Magnus</h1><small>Asset Auditing Ledger</small></header>
         <nav id="navigation" aria-label="Main navigation">
-          <button type="button" data-view="counts" aria-current="page">Branch counts</button>
+          <button id="branchCountsNav" type="button" data-view="counts" aria-current="page">Branch counts</button>
           <button type="button" data-view="assets">Assets</button>
           <button id="adminReportNav" type="button" data-view="report">Admin report</button>
           <button id="adminUsersNav" type="button" data-view="users">Users</button>
@@ -49,12 +49,24 @@
               <button class="primary" type="submit">Check count</button>
             </form>
           </div>
-          <div id="countResult" class="box muted">Choose a branch and asset type to view the recorded count.</div>
-          <p class="help">Counts are read-only here: the current API has no endpoint for editing a branch count.</p>
+          <div id="countResult" class="box muted">Choose a branch and asset type to view the saved-asset count.</div>
+          <p class="help">This is the automatic saved-asset count. Enter manual branch totals in the Assets tab.</p>
         </section>
         <section data-panel="assets" class="hidden">
           <div class="view-header"><h2>Assets</h2><button id="openAssetForm" class="primary" type="button">＋ Add asset</button></div>
           <div class="row" style="margin-bottom:14px"><input id="assetSearch" type="search" placeholder="Search name, user, IMEI or branch" aria-label="Search assets"><button id="refreshAssets" type="button">Refresh</button></div>
+          <div class="box asset-count-box">
+            <h3>Branch Mobile/Laptop report</h3>
+            <p class="muted">Choose a branch to view its saved asset totals and enter manual counts. Manual counts stay separate from saved assets.</p>
+            <label class="branch-count-select">Branch<select id="branchAssetCountBranch"></select></label>
+            <div class="table-wrap">
+              <table id="branchAssetCountTable" class="hidden">
+                <thead><tr><th>Asset type</th><th>Saved assets</th><th>Manual count</th><th>Action</th></tr></thead>
+                <tbody id="branchAssetCountRows"></tbody>
+              </table>
+              <div id="branchAssetCountsEmpty" class="empty">Select a branch to view its report.</div>
+            </div>
+          </div>
           <div class="table-wrap"><table><thead><tr><th>Grade</th><th>Branch</th><th>Asset</th><th>Type</th><th>Current user</th><th>IMEI 1</th><th>IMEI 2</th><th>SIM holder</th><th>SIM number</th><th>Purchase date</th><th>Warranty expiry</th><th>RAM</th><th>ROM</th><th>Status</th><th>Date of damage</th><th>Damaged part</th></tr></thead><tbody id="assetRows"></tbody></table><div id="assetEmpty" class="empty hidden">No assets to display.</div></div>
           <p class="help" style="margin-top:10px">The asset list API does not return asset IDs, so existing records cannot safely be edited or deleted from this screen.</p>
         </section>
@@ -140,12 +152,6 @@
     <div class="camera-actions"><button type="button" id="takeCameraPhoto" class="primary camera-shutter" aria-label="Take photo" title="Take photo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div>
   </dialog>
 
-  <dialog id="themeDialog">
-    <div class="dialog-head"><h2>Appearance</h2><button type="button" data-close="themeDialog" aria-label="Close">✕</button></div>
-    <p class="muted">Choose a color theme for this browser.</p>
-    <div class="row"><button id="lightTheme" type="button">Light theme</button><button id="darkTheme" type="button">Dark theme</button></div>
-  </dialog>
-  <button id="themeButton" type="button">Appearance</button>
   <script src="app.js" defer></script>
 </body>
 </html>
