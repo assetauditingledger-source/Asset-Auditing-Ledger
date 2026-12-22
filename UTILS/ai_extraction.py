@@ -1,14 +1,19 @@
 from functools import lru_cache
 import json
+import logging
 import os
 from typing import Literal
 
 from dotenv import load_dotenv
 from google import genai
+from google.genai.errors import APIError
 from google.genai import types
 
 
 load_dotenv()
+
+
+logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
@@ -79,11 +84,24 @@ def get_asset_image_fields(
             disable=True
         ),
     )
-    response = _get_client().models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=contents,
-        config=config,
-    )
+    client = _get_client()
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=contents,
+            config=config,
+        )
+    except APIError as exc:
+        if exc.code != 503:
+            raise
+        logger.warning(
+            "Gemini 3.5 Flash-Lite is unavailable; retrying image analysis with Gemini 3.6 Flash"
+        )
+        response = client.models.generate_content(
+            model="gemini-3.6-flash",
+            contents=contents,
+            config=config,
+        )
     if not response.text:
         raise RuntimeError("AI image extraction returned no text")
     try:
