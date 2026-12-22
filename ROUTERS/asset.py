@@ -146,9 +146,9 @@ def add_asset(
         ram = None
         rom = None
         quality = "NA"
-        current_status = "WORKING"
-        date_of_damage = None
-        what_damaged = None
+        current_status = data.current_status
+        date_of_damage = data.DateOfDamage
+        what_damaged = data.what_damaged.strip() if data.what_damaged else None
     else:
         if not all((data.imei1, data.purchase_date, data.ram, data.rom)):
             raise HTTPException(
@@ -172,7 +172,18 @@ def add_asset(
         quality = data.quality
         current_status = data.current_status
         date_of_damage = data.DateOfDamage
-        what_damaged = data.what_damaged
+        what_damaged = data.what_damaged.strip() if data.what_damaged else None
+
+    if current_status in {"DAMAGED_USABLE", "DAMAGED"} and (
+        date_of_damage is None or not what_damaged
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Fill in the damaged part and the damaged since date",
+        )
+    if current_status == "WORKING":
+        date_of_damage = None
+        what_damaged = None
 
     imei_values = [
         value.strip().casefold()

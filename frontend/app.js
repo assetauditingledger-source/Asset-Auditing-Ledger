@@ -418,9 +418,10 @@
     const form = $("#assetForm"), typeName = form.elements.asset_type_id.selectedOptions[0]?.textContent || "";
     const laptop = isLaptopType(typeName), status = form.elements.current_status.value, g = computeGrade(form);
     $$(".non-laptop", form).forEach(field => field.classList.toggle("hidden", laptop));
-    for (const name of ["imei1", "purchase_date", "ram", "rom", "current_status"]) {
+    for (const name of ["imei1", "purchase_date", "ram", "rom"]) {
       form.elements[name].required = !laptop;
     }
+    form.elements.current_status.required = true;
     $$(".dmg", form).forEach(l => l.classList.toggle("hidden", status === "WORKING"));
     form.elements.quality.value = g;
     $("#captureInstructions").firstChild.textContent = laptop
@@ -436,9 +437,8 @@
     return String(response.result || "");
   }
 
-  async function readCapturedField(input, target, prompt, parse, label) {
-    const file = $(input).files[0], note = $("#captureStatus");
-    if (!file) return;
+  async function readCapturedFile(file, target, prompt, parse, label) {
+    const note = $("#captureStatus");
     if (target.value.trim()) {
       note.textContent = `${label} is already entered; the value was left unchanged.`;
       return;
@@ -453,10 +453,89 @@
       }
       target.value = value;
       target.dispatchEvent(new Event("input", { bubbles: true }));
+      target.dispatchEvent(new Event("change", { bubbles: true }));
       note.textContent = `${label} read. Check it before saving.`;
     } catch (error) {
       note.textContent = error.message;
     }
+  }
+
+  let cameraStream = null;
+  let cameraCapture = null;
+  let cameraRequestId = 0;
+  const cameraDialog = $("#cameraDialog");
+  const cameraPreview = $("#cameraPreview");
+  const cameraStatus = $("#cameraStatus");
+  const stopCamera = () => {
+    cameraRequestId += 1;
+    cameraStream?.getTracks().forEach(track => track.stop());
+    cameraStream = null;
+    cameraPreview.srcObject = null;
+    cameraCapture = null;
+    $("#takeCameraPhoto").disabled = true;
+  };
+  async function openCameraCapture(capture) {
+    if (capture.target.value.trim()) {
+      $("#captureStatus").textContent = `${capture.label} is already entered; the value was left unchanged.`;
+      return;
+    }
+    cameraCapture = capture;
+    $("#cameraTitle").textContent = `Capture ${capture.label}`;
+    cameraStatus.textContent = "";
+    $("#takeCameraPhoto").disabled = true;
+    cameraDialog.showModal();
+    const requestId = ++cameraRequestId;
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Camera access requires a supported browser and a secure connection (HTTPS).");
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false
+      });
+      if (requestId !== cameraRequestId || !cameraDialog.open) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      cameraStream = stream;
+      cameraPreview.srcObject = stream;
+      await cameraPreview.play();
+      if (requestId === cameraRequestId) $("#takeCameraPhoto").disabled = false;
+    } catch (error) {
+      if (requestId !== cameraRequestId) return;
+      cameraStream?.getTracks().forEach(track => track.stop());
+      cameraStream = null;
+      cameraPreview.srcObject = null;
+      cameraStatus.textContent = `Unable to open the camera: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  }
+  async function takeCameraPhoto() {
+    if (!cameraCapture || !cameraStream || !cameraPreview.videoWidth) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = cameraPreview.videoWidth;
+    canvas.height = cameraPreview.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      cameraStatus.textContent = "Could not capture the camera image. Please try again.";
+      return;
+    }
+    context.drawImage(cameraPreview, 0, 0, canvas.width, canvas.height);
+    const capture = cameraCapture;
+    $("#takeCameraPhoto").disabled = true;
+    let image;
+    try {
+      image = await new Promise((resolve, reject) => {
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Could not capture the camera image.")), "image/jpeg", 0.9);
+      });
+    } catch (error) {
+      cameraStatus.textContent = error instanceof Error ? error.message : String(error);
+      $("#takeCameraPhoto").disabled = false;
+      return;
+    }
+    if (!cameraDialog.open || cameraCapture !== capture) return;
+    stopCamera();
+    cameraDialog.close();
+    await readCapturedFile(image, capture.target, capture.prompt, capture.parse, capture.label);
   }
 
   const parseDeviceName = text => {
@@ -471,27 +550,33 @@
     const match = text.match(/\b\d{4}-\d{2}-\d{2}\b/);
     return match ? match[0] : "";
   };
-  const readDeviceName = () => readCapturedField(
-    "#deviceNameImage",
-    $("#assetForm").elements.asset_name,
-    "Read the device model or product name shown in the image. Return only the name; do not guess.",
-    parseDeviceName,
-    "device name"
-  );
-  const readImei1 = () => readCapturedField(
-    "#imei1Image",
-    $("#assetForm").elements.imei1,
-    "Read IMEI 1 from the image. Return only the 15 digits; do not guess.",
-    parseImei,
-    "IMEI 1"
-  );
-  const readWarrantyExpiry = () => readCapturedField(
-    "#warrantyImage",
-    $("#assetForm").elements.warranty_expiry,
-    "Read the warranty expiry date from the image and return it as YYYY-MM-DD. Do not guess.",
-    parseWarrantyDate,
-    "warranty expiry"
-  );
+  const captureDeviceName = () => openCameraCapture({
+    target: $("#assetForm").elements.asset_name,
+    prompt: "Read the device model or product name shown in the image. Return only the name; do not guess.",
+    parse: parseDeviceName,
+    label: "device name"
+  });
+  const captureImei1 = () => openCameraCapture({
+    target: $("#assetForm").elements.imei1,
+    prompt: "Read IMEI 1 from the image. Return only the 15 digits; do not guess.",
+    parse: parseImei,
+    label: "IMEI 1"
+  });
+  const captureWarrantyExpiry = () => openCameraCapture({
+    target: $("#assetForm").elements.warranty_expiry,
+    prompt: "Read the warranty expiry date from the image and return it as YYYY-MM-DD. Do not guess.",
+    parse: parseWarrantyDate,
+    label: "warranty expiry"
+  });
+
+  function setPurchaseFromExpiry() {
+    const expiry = $("#assetForm").elements.warranty_expiry.value;
+    if (!expiry) return;
+    const [year, month, day] = expiry.split("-");
+    const purchaseDay = month === "02" && day === "29" ? "28" : day;
+    $("#assetForm").elements.purchase_date.value = `${Number(year) - 1}-${month}-${purchaseDay}`;
+    refreshAssetForm();
+  }
 
   async function submitAsset(event) {
     event.preventDefault();
@@ -505,6 +590,8 @@
       notify("Enter the device name before saving.", true);
       return;
     }
+    data.DateOfDamage = data.DateOfDamage || null;
+    data.what_damaged = data.what_damaged || null;
     if (laptop) {
       Object.assign(data, {
         imei1: null,
@@ -516,16 +603,12 @@
         ram: null,
         rom: null,
         quality: "NA",
-        current_status: "WORKING",
-        DateOfDamage: null,
-        what_damaged: null
+        current_status: data.current_status
       });
     } else {
       data.imei2 = data.imei2 || null;
       data.sim_number = data.sim_number.trim() || null;
       data.warranty_expiry = data.warranty_expiry || null;
-      data.DateOfDamage = data.DateOfDamage || null;
-      data.what_damaged = data.what_damaged || null;
       if (data.sim_holder === "NO SIM") {
         data.sim_number = null;
       } else if (!data.sim_number) {
@@ -533,8 +616,8 @@
         return;
       }
       if (/MOBILE|PHONE/i.test(typeName) && (!luhnOk(data.imei1) || (data.imei2 && !luhnOk(data.imei2)))) { notify("IMEI is not valid. It must be 15 digits exactly as shown on the phone.", true); return; }
-      if (["DAMAGED_USABLE", "DAMAGED"].includes(data.current_status) && (!data.DateOfDamage || !data.what_damaged)) { notify("Fill in the damaged part and the damaged since date.", true); return; }
     }
+    if (["DAMAGED_USABLE", "DAMAGED"].includes(data.current_status) && (!data.DateOfDamage || !data.what_damaged)) { notify("Fill in the damaged part and the damaged since date.", true); return; }
     const submittedImeis = [data.imei1, data.imei2]
       .map(value => String(value || "").trim().toUpperCase())
       .filter(Boolean);
@@ -657,12 +740,13 @@
   $("#openAssetForm").addEventListener("click", () => { refreshAssetForm(); $("#assetDialog").showModal(); });
   $("#assetForm").addEventListener("input", refreshAssetForm);
   $("#assetForm").addEventListener("change", refreshAssetForm);
-  $("#captureDeviceName").addEventListener("click", () => $("#deviceNameImage").click());
-  $("#captureImei1").addEventListener("click", () => $("#imei1Image").click());
-  $("#captureWarranty").addEventListener("click", () => $("#warrantyImage").click());
-  $("#deviceNameImage").addEventListener("change", readDeviceName);
-  $("#imei1Image").addEventListener("change", readImei1);
-  $("#warrantyImage").addEventListener("change", readWarrantyExpiry);
+  $("#captureDeviceName").addEventListener("click", captureDeviceName);
+  $("#captureImei1").addEventListener("click", captureImei1);
+  $("#captureWarranty").addEventListener("click", captureWarrantyExpiry);
+  $("#takeCameraPhoto").addEventListener("click", takeCameraPhoto);
+  $("#closeCamera").addEventListener("click", () => cameraDialog.close());
+  cameraDialog.addEventListener("close", stopCamera);
+  $("#assetForm").elements.warranty_expiry.addEventListener("change", setPurchaseFromExpiry);
   $("#openSettingsForBranch").addEventListener("click", () => selectView("settings"));
   $$("[data-close]").forEach(button => button.addEventListener("click", () => $(`#${button.dataset.close}`).close()));
 
