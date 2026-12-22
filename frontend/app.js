@@ -482,6 +482,23 @@
     const head = $("#assetTableHead");
     const labels = ["Grade", "Branch", "Asset", "Type", "Current user", "IMEI 1", "IMEI 2", "SIM holder", "SIM number", "Purchase date", "Warranty expiry", "RAM", "ROM", "Status", "Date of damage", "Damaged part"];
     const headerRow = document.createElement("tr");
+    const displayColumnValue = (key, value) => {
+      const text = String(value ?? "").trim();
+      return key === "grade" && (!text || text === "NA") ? "–" : text || "–";
+    };
+    const assetMatchesTextAndOtherFilters = (asset, excludedKey) => {
+      if (query && !Object.values(asset).some(value => String(value ?? "").toLowerCase().includes(query))) return false;
+      return columns.every(([key, getter]) => {
+        if (key === excludedKey) return true;
+        const selected = assetColumnFilters[key];
+        if (!selected) return true;
+        if (Array.isArray(selected)) {
+          if (selected.length === 0) return true;
+          return selected.includes(displayColumnValue(key, getter(asset)));
+        }
+        return displayColumnValue(key, getter(asset)) === selected;
+      });
+    };
     columns.forEach(([key, getter], index) => {
       const th = document.createElement("th");
       const title = document.createElement("span");
@@ -497,27 +514,125 @@
       menu.className = "table-filter-menu hidden";
 
       const addFilterOption = (text, value) => {
-        const option = document.createElement("button");
-        option.type = "button";
+        const option = document.createElement("label");
         option.className = "table-filter-option";
-        option.textContent = text;
-        if (assetColumnFilters[key] === value) option.classList.add("selected");
-        option.addEventListener("click", () => {
-          assetColumnFilters[key] = value;
-          menu.classList.add("hidden");
-          renderAssets();
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.value = value;
+        checkbox.checked = Array.isArray(assetColumnFilters[key])
+          ? assetColumnFilters[key].includes(value)
+          : Boolean(value) && assetColumnFilters[key] === value;
+        checkbox.addEventListener("change", () => {
+          const selected = [...optionList.querySelectorAll("input:checked")]
+            .map(input => input.value)
+            .filter(Boolean);
+          pendingSelections[key] = selected;
+          const allCheckbox = selectAllRow.querySelector("input");
+          allCheckbox.checked = selected.length === values.length;
         });
-        menu.append(option);
+        const textSpan = document.createElement("span");
+        textSpan.textContent = text;
+        option.append(checkbox, textSpan);
+        return option;
       };
-      addFilterOption("ALL", "");
 
-      const values = [...new Set(assets.map(getter).map(value => {
-        const text = String(value ?? "").trim();
-        return key === "grade" && (!text || text === "NA") ? "–" : text || "–";
-      }))].sort((a, b) => a.localeCompare(b));
-      for (const value of values) {
-        addFilterOption(value, value);
-      }
+      const values = [...new Set(
+        assets
+          .filter(asset => assetMatchesTextAndOtherFilters(asset, key))
+          .map(asset => displayColumnValue(key, getter(asset)))
+      )].sort((a, b) => a.localeCompare(b));
+
+      const pendingSelections = {};
+      const sortButtons = document.createElement("div");
+      sortButtons.className = "table-filter-sort";
+      const sortAscending = document.createElement("button");
+      sortAscending.type = "button";
+      sortAscending.textContent = "Sort Ascending";
+      sortAscending.addEventListener("click", () => {
+        renderFilterValues([...values].sort((a, b) => a.localeCompare(b)));
+      });
+      const sortDescending = document.createElement("button");
+      sortDescending.type = "button";
+      sortDescending.textContent = "Sort Descending";
+      sortDescending.addEventListener("click", () => {
+        renderFilterValues([...values].sort((a, b) => b.localeCompare(a)));
+      });
+      sortButtons.append(sortAscending, sortDescending);
+
+      const search = document.createElement("input");
+      search.type = "search";
+      search.className = "table-filter-search";
+      search.placeholder = "Search values...";
+      search.setAttribute("aria-label", `Search ${labels[index]} values`);
+
+      const selectAllRow = document.createElement("label");
+      selectAllRow.className = "table-filter-option";
+      const selectAll = document.createElement("input");
+      selectAll.type = "checkbox";
+      selectAll.checked = values.length > 0 && values.every(value =>
+        pendingSelections[key]?.includes(value)
+      );
+      selectAll.addEventListener("change", () => {
+        optionList.querySelectorAll("input").forEach(input => {
+          input.checked = selectAll.checked;
+        });
+        pendingSelections[key] = selectAll.checked ? [...values] : [];
+      });
+      selectAllRow.append(selectAll, document.createTextNode("Select all"));
+
+      const optionList = document.createElement("div");
+      optionList.className = "table-filter-options";
+      let pending = assetColumnFilters[key];
+      pendingSelections[key] = Array.isArray(pending)
+        ? [...pending]
+        : pending
+          ? [pending]
+          : [...values];
+      if (!assetColumnFilters[key]) selectAll.checked = true;
+
+      const renderFilterValues = (visibleValues) => {
+        optionList.replaceChildren();
+        for (const value of visibleValues) {
+          const option = addFilterOption(value, value);
+          const checkbox = option.querySelector("input");
+          checkbox.checked = pendingSelections[key].includes(value);
+          optionList.append(option);
+        }
+      };
+      search.addEventListener("input", () => {
+        const queryText = search.value.trim().toLowerCase();
+        renderFilterValues(values.filter(value => value.toLowerCase().includes(queryText)));
+      });
+
+      const footer = document.createElement("div");
+      footer.className = "table-filter-actions";
+      const clearButton = document.createElement("button");
+      clearButton.type = "button";
+      clearButton.textContent = "Clear Filter";
+      clearButton.addEventListener("click", () => {
+        assetColumnFilters[key] = [];
+        pendingSelections[key] = [];
+        menu.classList.add("hidden");
+        renderAssets();
+      });
+      const cancelButton = document.createElement("button");
+      cancelButton.type = "button";
+      cancelButton.textContent = "Cancel";
+      cancelButton.addEventListener("click", () => menu.classList.add("hidden"));
+      const okButton = document.createElement("button");
+      okButton.type = "button";
+      okButton.className = "primary";
+      okButton.textContent = "OK";
+      okButton.addEventListener("click", () => {
+        const selected = pendingSelections[key];
+        assetColumnFilters[key] = selected.length === values.length ? "" : [...selected];
+        menu.classList.add("hidden");
+        renderAssets();
+      });
+      footer.append(clearButton, cancelButton, okButton);
+
+      renderFilterValues(values);
+      menu.append(sortButtons, search, selectAllRow, optionList, footer);
       filterButton.addEventListener("click", event => {
         event.stopPropagation();
         $$(".table-filter-menu").forEach(other => {

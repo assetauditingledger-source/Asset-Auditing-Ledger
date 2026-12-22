@@ -75,6 +75,7 @@ textarea { min-height: 110px; resize: vertical; }
 .shell { max-width: 1440px; margin: auto; padding: 20px; }
 .layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 22px; align-items: start; }
 .branch-user-app .layout { grid-template-columns: minmax(0, 1fr); }
+.branch-user-app .layout { grid-template-columns: minmax(0, 1fr); }
 .branch-user-header { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--side); box-shadow: var(--shadow); }
 .branch-user-header .brand { padding: 0; }
 .branch-user-controls { display: flex; gap: 12px; align-items: center; }
@@ -117,6 +118,8 @@ label button { align-self: flex-start; }
 .branch-count-select { max-width: 340px; margin-bottom: 14px; }
 #branchAssetCountRows input[type="number"] { width: 130px; }
 .table-wrap { max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
+.asset-table-wrap { width: 100%; min-width: 0; height: clamp(300px, calc(100vh - 462px), 460px); min-height: 300px; }
+.asset-table-wrap table { min-width: 1450px; width: 100%; }
 table { width: 100%; border-collapse: collapse; white-space: nowrap; font-variant-numeric: tabular-nums; }
 th, td { padding: 10px 12px; border-bottom: 1px solid var(--rule); text-align: left; }
 th { position: sticky; z-index: 1; top: 0; color: var(--mute); background: var(--field); font-size: 10px; }
@@ -151,18 +154,53 @@ th > span {
   z-index: 20;
   top: 27px;
   left: 50%;
-  width: 150px;
-  max-height: 240px;
-  overflow-y: auto;
+  width: 180px;
+  max-height: 300px;
+  overflow: hidden;
   transform: translateX(-50%);
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--card);
   box-shadow: var(--shadow);
 }
+.table-filter-sort {
+  display: grid;
+  gap: 2px;
+  padding: 2px 6px 4px;
+  gap: 0;
+  border-bottom: 1px solid var(--rule);
+}
+.table-filter-sort button {
+  min-height: 24px;
+  padding: 3px 0;
+  text-align: left;
+  background: var(--card);
+  border: 0;
+  border-radius: 6px;
+}
+.table-filter-search {
+  width: calc(100% - 12px);
+  min-height: 30px;
+  margin: 4px 6px 3px;
+  padding: 7px 8px;
+  border-radius: 6px;
+}
+.table-filter-options {
+  max-height: 112px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  border-top: 1px solid var(--rule);
+}
 .table-filter-option {
   width: 100%;
-  min-height: 34px;
+  min-height: 25px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  padding: 3px 6px;
   border: 0;
   border-bottom: 1px solid var(--rule);
   border-radius: 0;
@@ -173,6 +211,26 @@ th > span {
 .table-filter-option.selected {
   color: var(--accent);
   background: var(--on-bg);
+}
+.table-filter-option input {
+  width: 14px;
+  min-height: 14px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+.table-filter-actions {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 6px;
+  border-top: 1px solid var(--rule);
+  background: var(--card);
+}
+.table-filter-actions button {
+  min-height: 26px;
+  padding: 3px 5px;
+  white-space: nowrap;
 }
 tbody tr:hover { background: var(--field); }
 .grade { font-weight: 700; }
