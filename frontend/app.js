@@ -578,6 +578,10 @@
     for (const name of ["imei1", "purchase_date", "ram", "rom"]) {
       form.elements[name].required = !laptop;
     }
+    const needsSimNumber = !laptop && form.elements.sim_holder.value !== "NO SIM";
+    $("#simNumberField").classList.toggle("hidden", !needsSimNumber);
+    form.elements.sim_number.required = needsSimNumber;
+    if (!needsSimNumber) form.elements.sim_number.value = "";
     form.elements.current_status.required = true;
     $$(".dmg", form).forEach(l => l.classList.toggle("hidden", status === "WORKING"));
     form.elements.quality.value = g;
