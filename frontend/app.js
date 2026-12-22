@@ -447,6 +447,11 @@
     imei: [["imei1", "imei1"]],
     warranty: [["warranty_expiry", "warranty_expiry"]]
   };
+  function setImageStatus(message, state) {
+    const note = $("#captureStatus");
+    note.textContent = message;
+    note.dataset.state = state;
+  }
   function fieldsForImagePurpose(purpose) {
     const fields = imageFieldsByPurpose[purpose];
     if (!fields) throw new Error(`Unsupported image purpose: ${purpose}`);
@@ -454,17 +459,18 @@
     return purpose === "device" && isLaptopType(typeName) ? fields.slice(0, 1) : fields;
   }
   async function readCapturedFile(file, purpose) {
-    const note = $("#captureStatus"), form = $("#assetForm");
+    const form = $("#assetForm");
     const fields = fieldsForImagePurpose(purpose);
     if (!fields.some(([fieldName]) => !form.elements[fieldName].value.trim())) {
-      note.textContent = `The ${imagePurposeLabels[purpose]} are already entered; no values were changed.`;
+      setImageStatus(`The ${imagePurposeLabels[purpose]} are already entered; no values were changed.`, "success");
       return;
     }
-    note.textContent = `Analyzing image for ${imagePurposeLabels[purpose]} with AI…`;
+    setImageStatus(`Analyzing image for ${imagePurposeLabels[purpose]} with AI…`, "pending");
     try {
       const result = await analyzeAssetImage(file, purpose);
       if (!result || typeof result !== "object") throw new Error("Image analysis returned no fields.");
       let filled = 0;
+      const unsupportedValues = [];
       for (const [fieldName, resultName] of fields) {
         const target = form.elements[fieldName];
         const rawValue = result[resultName];
@@ -473,7 +479,10 @@
         if (!value) continue;
         if (target instanceof HTMLSelectElement) {
           const option = [...target.options].find(item => item.value.trim().toLowerCase() === value.toLowerCase());
-          if (!option) continue;
+          if (!option) {
+            unsupportedValues.push(`${fieldName.toUpperCase()}: ${value}`);
+            continue;
+          }
           target.value = option.value;
         } else {
           target.value = value;
@@ -483,11 +492,18 @@
         target.dispatchEvent(new Event("change", { bubbles: true }));
         filled++;
       }
-      note.textContent = filled
+      const filledMessage = filled
         ? `AI filled ${filled} ${imagePurposeLabels[purpose]} field${filled === 1 ? "" : "s"}. Check the values before saving.`
-        : `AI found no missing ${imagePurposeLabels[purpose]} details. Enter them manually or try another image.`;
+        : "";
+      const unsupportedMessage = unsupportedValues.length
+        ? `AI found ${unsupportedValues.join(", ")}, which is not an available choice. Select or enter it manually.`
+        : "";
+      const noDetailsMessage = !filled && !unsupportedValues.length
+        ? `AI found no missing ${imagePurposeLabels[purpose]} details. Enter them manually or try another image.`
+        : "";
+      setImageStatus([filledMessage, unsupportedMessage, noDetailsMessage].filter(Boolean).join(" "), filled || unsupportedValues.length ? "success" : "error");
     } catch (error) {
-      note.textContent = error.message;
+      setImageStatus(`Image analysis failed: ${error.message}`, "error");
     }
   }
 
@@ -509,7 +525,7 @@
     const form = $("#assetForm");
     const fields = fieldsForImagePurpose(capture.purpose);
     if (!fields.some(([fieldName]) => !form.elements[fieldName].value.trim())) {
-      $("#captureStatus").textContent = `The ${imagePurposeLabels[capture.purpose]} are already entered; no values were changed.`;
+      setImageStatus(`The ${imagePurposeLabels[capture.purpose]} are already entered; no values were changed.`, "success");
       return;
     }
     cameraCapture = capture;

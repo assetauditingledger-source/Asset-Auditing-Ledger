@@ -139,6 +139,10 @@ tbody tr:hover { background: var(--field); }
 .grade-d { color: var(--danger); }
 .empty { padding: 24px; color: var(--mute); text-align: center; }
 .help { margin: 0; color: var(--mute); font-size: 10px; }
+#captureStatus { display: block; overflow-wrap: anywhere; }
+#captureStatus[data-state="error"] { color: var(--danger); }
+#captureStatus[data-state="success"] { color: var(--primary); }
+#captureStatus[data-state="pending"] { color: var(--primary); }
 .catalog-list { display: grid; gap: 8px; margin: 12px 0 18px; padding: 0; list-style: none; }
 .catalog-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 9px; }
 .hidden { display: none !important; }

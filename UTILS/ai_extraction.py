@@ -11,7 +11,6 @@ from google.genai import types
 load_dotenv()
 
 
-
 @lru_cache(maxsize=1)
 def _get_client():
     api_key = os.getenv("AI_API_KEY")
@@ -70,13 +69,18 @@ def get_asset_image_fields(
         type=types.Type.OBJECT,
         properties=properties_by_purpose[image_purpose],
     )
-    response = _get_client().models.generate_content(
-        model="gemini-3.8-flash",
-        contents=[prompts[image_purpose], image_part],
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=schema,
+    contents = [prompts[image_purpose], image_part]
+    config = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        response_schema=schema,
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(
+            disable=True
         ),
+    )
+    response = _get_client().models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=contents,
+        config=config,
     )
     if not response.text:
         raise RuntimeError("AI image extraction returned no text")
