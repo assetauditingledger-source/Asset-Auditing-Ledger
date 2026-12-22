@@ -109,24 +109,24 @@
       <label>Asset type<select name="asset_type_id" required></select></label>
       <label>Current user<input name="user" required></label>
       <label>Device name
-        <span class="capture-control"><input name="asset_name" required><button type="button" class="capture-button" id="captureDeviceName" aria-label="Capture device name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg></button></span>
-        <input type="file" id="deviceNameImage" class="hidden" accept="image/*" capture="environment">
+        <span class="capture-control"><input name="asset_name" required><button type="button" class="capture-button" data-image-input="deviceImage" aria-label="Upload device image for AI analysis">AI analyze</button></span>
+        <input type="file" id="deviceImage" class="hidden" accept="image/*" capture="environment">
       </label>
       <label class="non-laptop">IMEI 1 / Serial number
-        <span class="capture-control"><input name="imei1" maxlength="15" required><button type="button" class="capture-button" id="captureImei1" aria-label="Capture IMEI 1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg></button></span>
-        <input type="file" id="imei1Image" class="hidden" accept="image/*" capture="environment">
+        <span class="capture-control"><input name="imei1" maxlength="15" required><button type="button" class="capture-button" data-image-input="imeiImage" aria-label="Upload IMEI image for AI analysis">AI analyze</button></span>
+        <input type="file" id="imeiImage" class="hidden" accept="image/*" capture="environment">
       </label>
       <label class="non-laptop">IMEI 2 (optional)<input name="imei2" maxlength="15"></label>
-      <p id="captureInstructions" class="capture-instructions">Use the camera buttons to fill the device name and IMEI. If the IMEI is on a different screen or label, capture that too. <span id="captureStatus" class="help" role="status" aria-live="polite"></span></p>
+      <p id="captureInstructions" class="capture-instructions"><span id="captureStatus" class="help" role="status" aria-live="polite"></span></p>
       <label class="non-laptop">SIM holder<select name="sim_holder"><option value="NO SIM">No SIM</option><option value="PERSONAL">Personal</option><option value="COMPANY">Company</option></select></label>
       <label class="non-laptop">SIM number<input name="sim_number" inputmode="numeric"></label>
       <label class="non-laptop">Warranty expiry date
-        <span class="capture-control"><input name="warranty_expiry" type="date"><button type="button" class="capture-button" id="captureWarranty" aria-label="Capture warranty expiry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg></button></span>
+        <span class="capture-control"><input name="warranty_expiry" type="date"><button type="button" class="capture-button" data-image-input="warrantyImage" aria-label="Upload warranty image for AI analysis">AI analyze</button></span>
         <input type="file" id="warrantyImage" class="hidden" accept="image/*" capture="environment">
       </label>
       <label class="non-laptop">Purchase date<input name="purchase_date" type="date" required></label>
-      <label class="non-laptop">RAM<select name="ram" required><option value="" hidden>Choose RAM</option><option value="2 GB">2 GB</option><option value="4 GB">4 GB</option><option value="6 GB">6 GB</option><option value="8 GB">8 GB</option></select></label>
-      <label class="non-laptop">ROM<select name="rom" required><option value="" hidden>Choose ROM</option><option value="128 GB">128 GB</option><option value="256 GB">256 GB</option><option value="512 GB">512 GB</option><option value="1 TB">1 TB</option><option value="2 TB">2 TB</option></select></label>
+      <label class="non-laptop">RAM<input name="ram" placeholder="e.g. 8 GB" required></label>
+      <label class="non-laptop">ROM<input name="rom" placeholder="e.g. 256 GB" required></label>
       <label class="non-laptop">Damaged?<select name="current_status" required><option value="WORKING">No</option><option value="DAMAGED_USABLE">Yes, but usable</option><option value="DAMAGED">Yes, not usable</option></select></label>
       <label class="dmg non-laptop">Damaged since<input name="DateOfDamage" type="date"></label>
       <label class="dmg non-laptop">Damaged part<input name="what_damaged" list="partList" placeholder="Choose or type"></label>

@@ -116,8 +116,8 @@ h2 { margin: 0; font: 700 22px/1.2 Lora, Georgia, serif; }
 label { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: var(--mute); font-size: 10px; font-weight: 700; }
 label button { align-self: flex-start; }
 .capture-control { display: flex; gap: 6px; align-items: stretch; }
-.capture-control input { flex: 1; }
-.capture-button { display: grid; width: 48px; min-width: 48px; place-items: center; padding: 8px; color: var(--primary); background: transparent; border-color: var(--primary); }
+.capture-control input { flex: 1; min-width: 0; }
+.capture-button { display: grid; width: auto; min-width: 76px; place-items: center; padding: 8px; color: var(--primary); background: transparent; border-color: var(--primary); white-space: nowrap; }
 .capture-button:hover { color: var(--primary-hover); border-color: var(--primary-hover); }
 .capture-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .capture-instructions { grid-column: 1 / -1; margin: -4px 0 0; color: var(--ink); }

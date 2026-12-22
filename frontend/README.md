@@ -25,8 +25,10 @@ is no users-list endpoint, so this frontend does not offer asset deletion or
 user browsing. The report and CSV are calculated from the assets visible to the
 signed-in account; they are not a counted-versus-entered reconciliation.
 
-Image detail extraction sends uploaded images directly to Gemini and requires
-`AI_API_KEY`; no local OCR engine is loaded.
+Device, IMEI, and warranty images are uploaded separately and analyzed directly
+by Gemini with a prompt specific to each image type. Device images can fill the
+device name, RAM, and ROM when those details are visible. This requires
+`AI_API_KEY`; the app has no local OCR engine or OCR fallback.
 
 Asset records include SIM holder, SIM number, and warranty expiry. Startup adds
 these columns to existing asset tables when needed.

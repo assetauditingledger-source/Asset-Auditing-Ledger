@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from starlette.concurrency import run_in_threadpool
+from typing import Literal
 
-from UTILS.ai_extraction import get_image_text
+from UTILS.ai_extraction import get_asset_image_fields
 from UTILS.auth import get_current_user
 
 
@@ -16,10 +17,10 @@ ALLOWED_IMAGE_TYPES = {
 }
 
 
-@router.post("/image/extract", dependencies=[Depends(get_current_user)])
-async def extract_image(
+@router.post("/image/analyze", dependencies=[Depends(get_current_user)])
+async def analyze_image(
     request: Request,
-    text: str = Query(..., min_length=1, max_length=1000),
+    image_purpose: Literal["device", "imei", "warranty"] = Query(...),
 ):
     content_type = (
         request.headers.get("content-type", "")
@@ -45,18 +46,11 @@ async def extract_image(
     if not image_data:
         raise HTTPException(status_code=400, detail="Image body is empty")
 
-    requested_text = text.strip()
-    if not requested_text:
-        raise HTTPException(status_code=422, detail="Extraction text cannot be empty")
-
     result = await run_in_threadpool(
-        get_image_text,
-        requested_text,
+        get_asset_image_fields,
         bytes(image_data),
         content_type,
+        image_purpose,
     )
 
-    return {
-        "requested_text": requested_text,
-        "result": result,
-    }
+    return result
