@@ -24,7 +24,7 @@
 
   <main id="app" class="shell hidden">
     <div class="layout">
-      <aside class="sidebar">
+      <aside id="sidebar" class="sidebar">
         <header class="brand"><h1>Magnus</h1><small>Asset Auditing Ledger</small></header>
         <nav id="navigation" aria-label="Main navigation">
           <button id="branchCountsNav" type="button" data-view="counts" aria-current="page">Branch counts</button>
@@ -39,6 +39,13 @@
         </div>
       </aside>
       <div class="content">
+        <div id="branchUserHeader" class="branch-user-header hidden">
+          <header class="brand"><h1>Magnus</h1><small>Asset Auditing Ledger</small></header>
+          <div class="branch-user-controls">
+            <div id="branchUserIdentity" class="identity"></div>
+            <button id="branchLogoutButton" type="button" class="subtle">Sign out</button>
+          </div>
+        </div>
         <div id="message" class="notice" role="status" aria-live="polite"></div>
         <section data-panel="counts">
           <div class="view-header"><h2>Branch counts</h2></div>
@@ -82,13 +89,26 @@
             <h3 style="margin-top:0">Add a user</h3>
             <form id="userForm" class="fields">
               <label>Username / staff ID<input name="username" autocomplete="off" required></label>
-              <label>Temporary password<input name="password" type="password" autocomplete="new-password" required></label>
+              <label>Temporary password (8+ characters)<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
               <label>Branch<select name="branch" required></select></label>
               <button class="primary" type="submit">Create user</button>
             </form>
             <p id="userBranchStatus" class="help hidden" style="margin-top:12px">No branches exist in the database, so a user cannot be saved yet. Add a branch in Settings first. <button id="openSettingsForBranch" type="button" class="subtle">Open Settings</button></p>
           </div>
-          <p class="help">The API does not provide a users-list endpoint. Creating users is restricted to admins by the backend.</p>
+          <div class="box">
+            <div class="row" style="justify-content:space-between;margin-bottom:12px">
+              <h3 style="margin:0">Branch users</h3>
+              <button id="refreshUsers" type="button">Refresh users</button>
+            </div>
+            <p class="help" style="margin-bottom:12px">Passwords are stored securely and cannot be viewed. Enter a new password to update a branch user's password.</p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Branch</th><th>Username</th><th>New password</th><th>Actions</th></tr></thead>
+                <tbody id="userRows"></tbody>
+              </table>
+              <div id="userListEmpty" class="empty hidden">No branch users found.</div>
+            </div>
+          </div>
         </section>
         <section data-panel="settings" class="hidden">
           <div class="view-header"><h2>Settings</h2><button id="refreshCatalogs" type="button">Refresh lists</button></div>

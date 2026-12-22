@@ -61,15 +61,31 @@
     loginMessage.classList.add("hidden");
   }
 
+  function logout() {
+    sessionStorage.removeItem(tokenKey);
+    currentUser = null;
+    assets = [];
+    branches = [];
+    assetTypes = [];
+    app.classList.remove("branch-user-app");
+    drawOptions();
+    showLogin();
+  }
+
   function showApp() {
     loginView.classList.add("hidden");
     app.classList.remove("hidden");
     const admin = currentUser && currentUser.is_admin;
     const defaultView = admin ? "counts" : "assets";
-    activeView = defaultView;
-    $("#identity").textContent = currentUser
+    const identity = currentUser
       ? `${currentUser.username}${currentUser.branch_name ? ` · ${currentUser.branch_name}` : ""}`
       : "Signed in";
+    activeView = defaultView;
+    app.classList.toggle("branch-user-app", !admin);
+    $("#sidebar").classList.toggle("hidden", !admin);
+    $("#branchUserHeader").classList.toggle("hidden", admin);
+    $("#identity").textContent = identity;
+    $("#branchUserIdentity").textContent = identity;
     $("#branchCountsNav").classList.toggle("hidden", !admin);
     for (const id of ["adminReportNav", "adminUsersNav", "adminSettingsNav"]) {
       $(`#${id}`).classList.toggle("hidden", !admin);
@@ -836,10 +852,138 @@
       await request("/user/add", { method: "POST", body: JSON.stringify(data) });
       form.reset();
       notify(`User ${data.User_name} was saved to the database.`);
+      await loadUsers();
     } catch (error) {
       notify(error.message, true);
     } finally {
       button.disabled = branches.length === 0;
+    }
+  }
+
+  function renderUsers(users) {
+    const body = $("#userRows");
+    body.replaceChildren();
+    for (const user of users) {
+      const row = document.createElement("tr");
+      const branchCell = document.createElement("td");
+      branchCell.textContent = user.branch_name;
+      const usernameCell = document.createElement("td");
+      usernameCell.textContent = user.username;
+      const passwordCell = document.createElement("td");
+      const passwordInput = document.createElement("input");
+      passwordInput.type = "password";
+      passwordInput.minLength = 8;
+      passwordInput.maxLength = 128;
+      passwordInput.required = true;
+      passwordInput.autocomplete = "new-password";
+      passwordInput.placeholder = "8+ characters";
+      passwordInput.setAttribute("aria-label", `New password for ${user.username}`);
+      passwordCell.append(passwordInput);
+      const actionCell = document.createElement("td");
+      const actions = document.createElement("div");
+      actions.className = "row";
+      const updateButton = document.createElement("button");
+      updateButton.type = "button";
+      updateButton.className = "primary";
+      updateButton.textContent = "Update password";
+      updateButton.addEventListener("click", () => updateBranchUserPassword(
+        user.id,
+        user.username,
+        passwordInput,
+        updateButton
+      ));
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "danger";
+      deleteButton.textContent = "Delete";
+      deleteButton.addEventListener("click", () => deleteBranchUser(user, deleteButton));
+      actions.append(updateButton, deleteButton);
+      actionCell.append(actions);
+      row.append(branchCell, usernameCell, passwordCell, actionCell);
+      body.append(row);
+    }
+    $("#userListEmpty").classList.toggle("hidden", users.length > 0);
+    $("#userListEmpty").textContent = "No branch users found.";
+  }
+
+  async function loadUsers() {
+    try {
+      const users = await request("/user/list");
+      if (
+        !Array.isArray(users) ||
+        users.some(user =>
+          !user ||
+          !Number.isSafeInteger(user.id) ||
+          user.id < 1 ||
+          typeof user.username !== "string" ||
+          !Number.isSafeInteger(user.branch_id) ||
+          user.branch_id < 1 ||
+          typeof user.branch_name !== "string"
+        )
+      ) {
+        throw new Error("The branch-user list response was invalid.");
+      }
+      renderUsers(users);
+      return true;
+    } catch (error) {
+      $("#userRows").replaceChildren();
+      $("#userListEmpty").textContent = `Could not load branch users: ${error.message}`;
+      $("#userListEmpty").classList.remove("hidden");
+      notify(error.message, true);
+      return false;
+    }
+  }
+
+  async function updateBranchUserPassword(userId, username, input, button) {
+    const password = input.value;
+    if (password.length < 8 || password.length > 128) {
+      notify("Enter a new password with 8 to 128 characters.", true);
+      input.focus();
+      return;
+    }
+    button.disabled = true;
+    try {
+      const result = await request("/user/password", {
+        method: "PUT",
+        body: JSON.stringify({ user_id: userId, password })
+      });
+      if (!result || result.message !== "Password updated successfully") {
+        throw new Error("The password update response was invalid.");
+      }
+      input.value = "";
+      notify(`Password updated for ${username}.`);
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function deleteBranchUser(user, button) {
+    const confirmed = window.confirm(
+      `Delete the login account for ${user.username} (${user.branch_name})? Their assets will remain in the ledger.`
+    );
+    if (!confirmed) return;
+
+    button.disabled = true;
+    try {
+      const result = await request("/user/delete", {
+        method: "DELETE",
+        body: JSON.stringify({
+          User_name: user.username,
+          branch_id: user.branch_id,
+          user_id: user.id
+        })
+      });
+      if (!result || result.message !== "User deleted successfully") {
+        throw new Error("The user deletion response was invalid.");
+      }
+      notify(`Deleted user ${user.username} from ${user.branch_name}.`);
+      await loadUsers();
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      button.disabled = false;
     }
   }
 
@@ -858,6 +1002,7 @@
     });
     $$("[data-panel]").forEach(panel => panel.classList.toggle("hidden", panel.dataset.panel !== view));
     if (view === "assets") loadAssets();
+    if (view === "users") loadUsers();
     if (view === "report") {
       if (assets.length) renderReport();
       else loadAssets();
@@ -905,6 +1050,7 @@
   $("#branchAssetCountBranch").addEventListener("change", renderBranchAssetCounts);
   $("#assetForm").addEventListener("submit", submitAsset);
   $("#userForm").addEventListener("submit", submitUser);
+  $("#refreshUsers").addEventListener("click", loadUsers);
   $("#branchForm").addEventListener("submit", event => submitCatalogEntry(event, "/branch/add", "branch_name"));
   $("#typeForm").addEventListener("submit", event => submitCatalogEntry(event, "/asset-type/add", "type_name"));
   $("#assetSearch").addEventListener("input", renderAssets);
@@ -925,20 +1071,11 @@
   $("#openSettingsForBranch").addEventListener("click", () => selectView("settings"));
   $$("[data-close]").forEach(button => button.addEventListener("click", () => $(`#${button.dataset.close}`).close()));
 
-  $("#logoutButton").addEventListener("click", () => {
-    sessionStorage.removeItem(tokenKey);
-    currentUser = null;
-    assets = [];
-    branches = [];
-    assetTypes = [];
-    drawOptions();
-    showLogin();
-  });
+  $("#logoutButton").addEventListener("click", logout);
+  $("#branchLogoutButton").addEventListener("click", logout);
   $("#branchForm [name='branch_name']").addEventListener("input", uppercaseInput);
   $("#typeForm [name='type_name']").addEventListener("input", uppercaseInput);
 
-  const theme = localStorage.getItem("magnus-ledger-theme");
-  if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
   drawOptions();
   if (sessionStorage.getItem(tokenKey)) {
     (async () => {

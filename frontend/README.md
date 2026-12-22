@@ -18,8 +18,9 @@ Previously saved browser-only catalog names are imported into the database on
 the next sign-in, preserving the names while replacing guessed IDs with actual
 database IDs.
 
-The UI uses the existing `/user/login`, `/asset/list`, `/asset/add`,
-`/asset/count`, and `/user/add` endpoints. `/asset/count` reports saved asset
+The UI uses `/user/login`, `/user/list`, `/user/add`, `/user/password`,
+`/user/delete`,
+`/asset/list`, `/asset/add`, and `/asset/count`. `/asset/count` reports saved asset
 records. The Assets tab also displays editable manual branch counts separately
 from saved records. Select a branch in its Mobile/Laptop report to view and edit
 only that branch's manual totals, using `/asset/manual-counts` and
@@ -27,10 +28,15 @@ only that branch's manual totals, using `/asset/manual-counts` and
 Administrators assign each new user to a branch in **Users**. Branch users
 open directly to **Assets** and can access only that tab; the API limits their
 asset list and additions to their assigned branch.
-Asset list responses omit asset IDs, and there is no users-list endpoint, so
-this frontend does not offer asset deletion or user browsing. The report and
-CSV are calculated from the assets visible to the signed-in account; they are
-not a counted-versus-entered reconciliation.
+Branch users use a compact header without the left sidebar, while administrators
+keep the full sidebar navigation.
+The interface uses the light theme.
+The admin Users panel lists branch usernames and their branches. Passwords are
+never listed; admins can set a new password, which is stored as a hash, or
+delete a branch login. Deleting a login does not remove its assets. Asset list
+responses omit asset IDs, so the frontend does not offer asset deletion.
+The report and CSV are calculated from assets visible to the signed-in account;
+they are not a counted-versus-entered reconciliation.
 
 Device, IMEI, and warranty details are captured with the in-app camera and
 analyzed by Gemini; there is no image upload or gallery picker. Device photos

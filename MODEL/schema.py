@@ -33,8 +33,12 @@ class manual_asset_count_entry(BaseModel):
 
 class user_entry(BaseModel):
     User_name : str
-    password : str
+    password : str = Field(min_length=8, max_length=128)
     branch_id : int
+
+class user_password_update(BaseModel):
+    user_id: int = Field(gt=0)
+    password: str = Field(min_length=8, max_length=128)
 
 class user_login(BaseModel):
     username : str
@@ -43,4 +47,5 @@ class user_login(BaseModel):
 class user_delete(BaseModel):
     User_name : str
     branch_id : int
+    user_id: Optional[int] = Field(default=None, gt=0)
 
