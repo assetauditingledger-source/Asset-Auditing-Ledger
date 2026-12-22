@@ -582,8 +582,8 @@
     $$(".dmg", form).forEach(l => l.classList.toggle("hidden", status === "WORKING"));
     form.elements.quality.value = g;
     $("#captureInstructions").firstChild.textContent = laptop
-      ? "Use the camera button to capture the device name. "
-      : "Use the camera buttons to capture device details and IMEI. Capture the IMEI from a separate label if needed. ";
+      ? "Use the camera to capture device name, RAM, and storage when shown. "
+      : "Use the camera buttons to capture device details, RAM, storage, and IMEI. Capture the IMEI from a separate label if needed. ";
   }
   async function analyzeAssetImage(file, purpose) {
     const response = await request(`/image/analyze?image_purpose=${encodeURIComponent(purpose)}`, {
@@ -601,9 +601,26 @@
   };
   const imageFieldsByPurpose = {
     device: [["asset_name", "device_name"], ["ram", "ram"], ["rom", "rom"]],
-    imei: [["imei1", "imei1"]],
+    imei: [["imei1", "imei1"], ["imei2", "imei2"]],
     warranty: [["warranty_expiry", "warranty_expiry"]]
   };
+  const imageProcessingDialog = $("#imageProcessingDialog");
+  function startImageProcessing(purpose) {
+    $("#imageProcessingTitle").textContent = `Analyzing ${imagePurposeLabels[purpose]}`;
+    const status = $("#imageProcessingStatus");
+    status.textContent = "Please wait while AI processes the image…";
+    status.dataset.state = "pending";
+    $("#imageProcessingSpinner").classList.remove("hidden");
+    $("#closeImageProcessing").classList.add("hidden");
+    imageProcessingDialog.showModal();
+  }
+  function finishImageProcessing(message, state) {
+    const status = $("#imageProcessingStatus");
+    status.textContent = message;
+    status.dataset.state = state;
+    $("#imageProcessingSpinner").classList.add("hidden");
+    $("#closeImageProcessing").classList.remove("hidden");
+  }
   function setImageStatus(message, state) {
     const note = $("#captureStatus");
     note.textContent = message;
@@ -612,8 +629,7 @@
   function fieldsForImagePurpose(purpose) {
     const fields = imageFieldsByPurpose[purpose];
     if (!fields) throw new Error(`Unsupported image purpose: ${purpose}`);
-    const typeName = $("#assetForm").elements.asset_type_id.selectedOptions[0]?.textContent || "";
-    return purpose === "device" && isLaptopType(typeName) ? fields.slice(0, 1) : fields;
+    return fields;
   }
   async function readCapturedFile(file, purpose) {
     const form = $("#assetForm");
@@ -622,6 +638,7 @@
       setImageStatus(`The ${imagePurposeLabels[purpose]} are already entered; no values were changed.`, "success");
       return;
     }
+    startImageProcessing(purpose);
     setImageStatus(`Analyzing image for ${imagePurposeLabels[purpose]} with AI…`, "pending");
     try {
       const result = await analyzeAssetImage(file, purpose);
@@ -658,9 +675,14 @@
       const noDetailsMessage = !filled && !unsupportedValues.length
         ? `AI found no missing ${imagePurposeLabels[purpose]} details. Enter them manually or try another image.`
         : "";
-      setImageStatus([filledMessage, unsupportedMessage, noDetailsMessage].filter(Boolean).join(" "), filled || unsupportedValues.length ? "success" : "error");
+      const finalMessage = [filledMessage, unsupportedMessage, noDetailsMessage].filter(Boolean).join(" ");
+      const state = filled || unsupportedValues.length ? "success" : "error";
+      setImageStatus(finalMessage, state);
+      finishImageProcessing(finalMessage, state);
     } catch (error) {
-      setImageStatus(`Image analysis failed: ${error.message}`, "error");
+      const message = `Image analysis failed: ${error.message}`;
+      setImageStatus(message, "error");
+      finishImageProcessing(message, "error");
     }
   }
 
@@ -781,6 +803,8 @@
     data.DateOfDamage = data.DateOfDamage || null;
     data.what_damaged = data.what_damaged || null;
     if (laptop) {
+      data.ram = data.ram.trim() || null;
+      data.rom = data.rom.trim() || null;
       Object.assign(data, {
         imei1: null,
         imei2: null,
@@ -788,8 +812,6 @@
         sim_number: null,
         purchase_date: null,
         warranty_expiry: null,
-        ram: null,
-        rom: null,
         quality: "NA",
         current_status: data.current_status
       });
@@ -937,6 +959,8 @@
   $("#takeCameraPhoto").addEventListener("click", takeCameraPhoto);
   $("#closeCamera").addEventListener("click", () => cameraDialog.close());
   cameraDialog.addEventListener("close", stopCamera);
+  imageProcessingDialog.addEventListener("cancel", event => event.preventDefault());
+  $("#closeImageProcessing").addEventListener("click", () => imageProcessingDialog.close());
   $("#assetForm").elements.warranty_expiry.addEventListener("change", setPurchaseFromExpiry);
   $("#openSettingsForBranch").addEventListener("click", () => selectView("settings"));
   $$("[data-close]").forEach(button => button.addEventListener("click", () => $(`#${button.dataset.close}`).close()));

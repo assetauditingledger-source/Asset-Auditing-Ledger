@@ -134,8 +134,8 @@
         <span class="capture-control"><input name="warranty_expiry" type="date"><button type="button" class="capture-button" id="captureWarranty" aria-label="Capture warranty expiry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg></button></span>
       </label>
       <label class="non-laptop">Purchase date<input name="purchase_date" type="date" required></label>
-      <label class="non-laptop">RAM<select name="ram" required><option value="" hidden>Choose RAM</option><option value="2 GB">2 GB</option><option value="4 GB">4 GB</option><option value="6 GB">6 GB</option><option value="8 GB">8 GB</option></select></label>
-      <label class="non-laptop">ROM<select name="rom" required><option value="" hidden>Choose ROM</option><option value="128 GB">128 GB</option><option value="256 GB">256 GB</option><option value="512 GB">512 GB</option><option value="1 TB">1 TB</option><option value="2 TB">2 TB</option></select></label>
+      <label>RAM<input name="ram" placeholder="e.g. 8 GB" required></label>
+      <label>ROM / Storage<input name="rom" placeholder="e.g. 256 GB or 1 TB" required></label>
       <label>Damaged?<select name="current_status" required><option value="WORKING">No</option><option value="DAMAGED_USABLE">Yes, but usable</option><option value="DAMAGED">Yes, not usable</option></select></label>
       <label class="dmg">Damaged since<input name="DateOfDamage" type="date"></label>
       <label class="dmg">Damaged part<input name="what_damaged" list="partList" placeholder="Choose or type"></label>
@@ -150,6 +150,13 @@
     <div class="camera-preview-wrap"><video id="cameraPreview" autoplay playsinline muted></video></div>
     <p id="cameraStatus" class="camera-status" role="status" aria-live="polite"></p>
     <div class="camera-actions"><button type="button" id="takeCameraPhoto" class="primary camera-shutter" aria-label="Take photo" title="Take photo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div>
+  </dialog>
+
+  <dialog id="imageProcessingDialog" class="image-processing-dialog" aria-labelledby="imageProcessingTitle">
+    <h2 id="imageProcessingTitle">Analyzing image</h2>
+    <div id="imageProcessingSpinner" class="image-processing-spinner" role="progressbar" aria-label="Image processing"></div>
+    <p id="imageProcessingStatus" class="image-processing-status" role="status" aria-live="polite">Please wait while AI processes the image…</p>
+    <div class="dialog-actions"><button type="button" id="closeImageProcessing" class="primary hidden">Done</button></div>
   </dialog>
 
   <script src="app.js" defer></script>

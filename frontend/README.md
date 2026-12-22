@@ -34,8 +34,12 @@ not a counted-versus-entered reconciliation.
 
 Device, IMEI, and warranty details are captured with the in-app camera and
 analyzed by Gemini 3.5 Flash-Lite; there is no image upload or gallery picker.
-Device photos can fill the device name, RAM, and ROM when clearly visible. This
-requires `AI_API_KEY`; the app has no local OCR engine or OCR fallback.
+Device photos can fill the device name, RAM, and ROM when clearly visible.
+RAM and storage accept values beyond a preset list and can be saved for laptops
+when captured.
+IMEI photos fill both IMEI fields when both numbers are visible. Image analysis
+shows progress and a final result before returning to the form. This requires
+`AI_API_KEY`; the app has no local OCR engine or OCR fallback.
 
 Asset records include SIM holder, SIM number, and warranty expiry. Startup adds
 these columns to existing asset tables when needed.
